@@ -35,6 +35,32 @@ func _process(delta: float) -> void:
 			z.queue_free()
 	if zombies.size() < target_count():
 		spawn_around(player.global_position, pick_type())
+	_manage_animals()
+
+
+## Le gibier vit dehors, surtout en forêt, et se fait plus rare la nuit.
+func _manage_animals() -> void:
+	var animals := get_tree().get_nodes_in_group("animals")
+	for a: Node2D in animals:
+		if a.global_position.distance_to(player.global_position) > DESPAWN_DISTANCE:
+			a.queue_free()
+	var wanted := 2 if GameTime.is_night() else 5
+	if animals.size() >= wanted:
+		return
+	for attempt in 6:
+		var angle := randf() * TAU
+		var pos := player.global_position + Vector2(cos(angle), sin(angle) * 0.6) * randf_range(500.0, 900.0)
+		if chunks.is_walkable(pos) and not chunks.is_indoors(pos):
+			spawn_animal(pos, "deer" if randf() < 0.3 else "rabbit")
+			return
+
+
+func spawn_animal(pos: Vector2, animal_type: String) -> Animal:
+	var animal := Animal.new()
+	animal.setup(animal_type)
+	animal.position = pos
+	spawn_parent.add_child(animal)
+	return animal
 
 
 ## Type de zombie selon la qualité de la zone et l'heure : les bonnes zones

@@ -5,7 +5,7 @@ extends Node
 
 signal saved
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const AUTOSAVE_INTERVAL := 60.0
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const GAME_SCENE := "res://scenes/game.tscn"
@@ -40,6 +40,7 @@ func new_game(seed_value: int = -1) -> void:
 	WorldState.reset(seed_value)
 	GameTime.reset()
 	Progression.reset()
+	Weather.reset()
 	pending_player = {}
 	_autosave_timer = AUTOSAVE_INTERVAL
 
@@ -52,6 +53,7 @@ func load_game() -> bool:
 	WorldState.from_data(data.get("world", {}))
 	GameTime.from_data(data.get("time", {}))
 	Progression.from_data(data.get("progression", {}))
+	Weather.from_data(data.get("weather", {}))
 	pending_player = data.get("player", {})
 	_autosave_timer = AUTOSAVE_INTERVAL
 	return true
@@ -69,6 +71,7 @@ func save_game() -> bool:
 		"world": WorldState.to_data(),
 		"time": GameTime.to_data(),
 		"progression": Progression.to_data(),
+		"weather": Weather.to_data(),
 		"player": player.to_data(),
 	}
 	DirAccess.make_dir_recursive_absolute(save_path.get_base_dir())

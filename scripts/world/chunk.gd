@@ -51,7 +51,7 @@ func _make_object(o: Dictionary) -> Node2D:
 			var bed := Bed.new()
 			bed.object_id = o["id"]
 			return bed
-		"crate", "fridge", "car":
+		"crate", "fridge", "car", "medical", "locker", "shelf":
 			var box := LootContainer.new()
 			box.object_id = o["id"]
 			box.kind = o["type"]

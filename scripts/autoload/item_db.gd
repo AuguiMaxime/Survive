@@ -19,6 +19,16 @@ const ITEMS := {
 		"name": "Soda", "kind": "consumable", "stack": 5,
 		"color": Color(0.80, 0.20, 0.25), "use": {"thirst": 25.0, "fatigue": -8.0},
 	},
+	"raw_meat": {
+		"name": "Viande crue", "kind": "consumable", "stack": 10,
+		"color": Color(0.80, 0.30, 0.32), "use": {"hunger": 15.0},
+		## Une chance sur deux d'être malade : à cuire au feu de camp.
+		"risk": {"chance": 0.5, "health": -12.0, "thirst": -10.0},
+	},
+	"cooked_meat": {
+		"name": "Viande grillée", "kind": "consumable", "stack": 10,
+		"color": Color(0.55, 0.32, 0.18), "use": {"hunger": 40.0, "health": 5.0},
+	},
 	"bandage": {
 		"name": "Bandage", "kind": "consumable", "stack": 5,
 		"color": Color(0.92, 0.92, 0.88), "use": {"health": 25.0},
@@ -80,6 +90,9 @@ const LOOT_TABLES := {
 	"medium": [["chips", 15], ["water", 20], ["soda", 10], ["canned_food", 18], ["bandage", 12], ["scrap", 14], ["cloth", 10], ["knife", 6], ["bat", 4], ["ammo_9mm", 5], ["pistol", 1]],
 	"rich": [["water", 18], ["canned_food", 22], ["bandage", 18], ["scrap", 12], ["cloth", 8], ["knife", 6], ["bat", 8], ["ammo_9mm", 12], ["shells", 8], ["pistol", 4], ["shotgun", 2]],
 	"fridge": [["water", 30], ["soda", 25], ["canned_food", 20], ["chips", 10]],
+	"medical": [["bandage", 40], ["cloth", 20], ["water", 15], ["soda", 5]],
+	"locker": [["ammo_9mm", 25], ["shells", 15], ["pistol", 10], ["shotgun", 6], ["knife", 8], ["bat", 5], ["bandage", 10], ["scrap", 10]],
+	"shelf": [["chips", 25], ["canned_food", 25], ["water", 20], ["soda", 15], ["cloth", 5]],
 	## Butin sur les zombies et les pillards.
 	"zombie": [["cloth", 30], ["scrap", 20], ["chips", 10], ["bandage", 8], ["ammo_9mm", 6]],
 	"bandit": [["ammo_9mm", 30], ["shells", 10], ["bandage", 15], ["canned_food", 15], ["water", 15], ["pistol", 6], ["shotgun", 2]],

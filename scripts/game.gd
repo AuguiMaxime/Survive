@@ -27,6 +27,7 @@ var events_director: EventDirector
 var _touch_starts := {}
 var _camera: Camera2D
 var _wall_fade_timer := 0.0
+var _last_chunk := Vector2i(1 << 30, 0)
 
 
 func _ready() -> void:
@@ -74,6 +75,10 @@ func _ready() -> void:
 	hud.name = "Hud"
 	add_child(hud)
 	hud.setup(player)
+
+	var weather_overlay := WeatherOverlay.new()
+	weather_overlay.name = "WeatherOverlay"
+	add_child(weather_overlay)
 
 	build = BuildController.new()
 	build.name = "BuildController"
@@ -127,8 +132,14 @@ func _on_saved() -> void:
 
 func _process(delta: float) -> void:
 	var daylight := GameTime.daylight()
-	day_night.color = NIGHT_COLOR.lerp(Color.WHITE, daylight)
+	day_night.color = NIGHT_COLOR.lerp(Color.WHITE, daylight) * Weather.tint()
 	player.set_light_strength(1.0 - daylight)
+	var chunk := Iso.world_to_chunk(player.global_position)
+	if chunk != _last_chunk:
+		_last_chunk = chunk
+		var place: Dictionary = WorldGen.PLACES.get(chunk, {})
+		if not place.is_empty():
+			Events.toast.emit("Lieu : %s" % place["name"])
 	_wall_fade_timer -= delta
 	if _wall_fade_timer <= 0.0:
 		_wall_fade_timer = 0.1

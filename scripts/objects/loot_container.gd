@@ -8,6 +8,9 @@ const KINDS := {
 	"crate": {"name": "Caisse", "size": 8, "color": Color(0.55, 0.40, 0.22), "height": 18.0},
 	"fridge": {"name": "Frigo", "size": 8, "color": Color(0.85, 0.87, 0.90), "height": 40.0},
 	"car": {"name": "Épave de voiture", "size": 10, "color": Color(0.45, 0.20, 0.18), "height": 22.0},
+	"medical": {"name": "Armoire à pharmacie", "size": 8, "color": Color(0.90, 0.92, 0.90), "height": 34.0},
+	"locker": {"name": "Casier militaire", "size": 10, "color": Color(0.35, 0.40, 0.25), "height": 40.0},
+	"shelf": {"name": "Rayon", "size": 8, "color": Color(0.62, 0.52, 0.40), "height": 24.0},
 	"corpse": {"name": "Votre cadavre", "size": 24, "color": Color(0.35, 0.12, 0.12), "height": 6.0},
 	"bag": {"name": "Butin", "size": 8, "color": Color(0.30, 0.32, 0.22), "height": 8.0},
 }

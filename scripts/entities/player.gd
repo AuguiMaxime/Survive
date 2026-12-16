@@ -237,7 +237,11 @@ func _find_attack_target(attack_range: float) -> Node2D:
 		var d := global_position.distance_to(node.global_position)
 		if d > attack_range:
 			continue
-		var score := d + 10000.0 if node is TreeObject else d
+		var score := d
+		if node is TreeObject:
+			score += 10000.0
+		elif node is Animal:
+			score += 500.0
 		if score < best_score:
 			best_score = score
 			best = node
@@ -280,7 +284,14 @@ func use_slot(index: int) -> void:
 		"consumable":
 			stats.apply(def["use"])
 			inventory.remove_from(index, 1)
-			Events.toast.emit("%s utilisé(e)" % def["name"])
+			var risk: Dictionary = def.get("risk", {})
+			if not risk.is_empty() and randf() < float(risk["chance"]):
+				var effects := risk.duplicate()
+				effects.erase("chance")
+				stats.apply(effects)
+				Events.toast.emit("Beurk... vous avez mal au ventre.")
+			else:
+				Events.toast.emit("%s utilisé(e)" % def["name"])
 		"weapon":
 			equipped_index = -1 if equipped_index == index else index
 			equipment_changed.emit()

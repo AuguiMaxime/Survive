@@ -169,6 +169,10 @@ func _run() -> void:
 	var removed_count := WorldState.removed_objects.size()
 	var structure_count := _count_structures()
 	var saved_inventory := JSON.stringify(player.inventory.to_data())
+	Weather.set_state("storm", 4)
+	var chest_wood := -1
+	for node in get_tree().get_nodes_in_group("chests"):
+		chest_wood = node.inventory.count_of("wood") * 100 + node.inventory.count_of("cloth")
 	var unlocked_count := Progression.unlocked.size()
 	var corpse_count := WorldState.loose_containers.size()
 	check(SaveManager.save_game(), "sauvegarde écrite")
@@ -185,6 +189,7 @@ func _run() -> void:
 	player = main.player
 	check(WorldState.world_seed == 4242, "graine restaurée")
 	check(GameTime.day == 3, "jour restauré")
+	check(Weather.state == "storm", "météo restaurée")
 	check(player.global_position.distance_to(saved_pos) < 1.0, "position du joueur restaurée")
 	check(absf(player.stats.hunger - 42.0) < 0.5, "jauges restaurées")
 	check(player.inventory.count_of("bat") == 1 and JSON.stringify(player.inventory.to_data()) == saved_inventory, "inventaire restauré")
@@ -201,7 +206,7 @@ func _run() -> void:
 	check(corpse_count >= 1 and loose == corpse_count, "butins au sol restaurés avec le monde (%d)" % loose)
 	var chest_ok := false
 	for node in get_tree().get_nodes_in_group("chests"):
-		chest_ok = chest_ok or node.inventory.count_of("cloth") == 3
+		chest_ok = chest_ok or node.inventory.count_of("wood") * 100 + node.inventory.count_of("cloth") == chest_wood
 	check(chest_ok, "contenu du coffre restauré")
 	SaveManager.delete_save()
 
@@ -359,6 +364,57 @@ func _content_tests(player: Player) -> void:
 	for node in get_tree().get_nodes_in_group("zombies"):
 		node.queue_free()
 	await frames(2)
+
+	print("Météo")
+	Weather.set_state("fog", 3)
+	Weather.strength = 1.0
+	check(Weather.detection_multiplier() < 1.0, "le brouillard réduit la vue des zombies")
+	Weather.set_state("rain", 3)
+	Weather.strength = 1.0
+	var collector: Structure = await _build(player, "rain_collector", taken)
+	check(collector != null, "récupérateur d'eau construit")
+	GameTime.minutes = 13.0 * 60.0 - 1.0
+	await frames(5)
+	GameTime.minutes = 14.0 * 60.0 - 1.0
+	await frames(5)
+	var water_before := player.inventory.count_of("water")
+	collector.interact(player)
+	check(player.inventory.count_of("water") >= water_before + 1, "le récupérateur se remplit sous la pluie")
+	Weather.set_state("clear", 6)
+
+	print("Chasse et cuisine")
+	var deer: Animal = main.director.spawn_animal(player.global_position + Vector2(400, 0), "deer")
+	await frames(2)
+	var loose_count := WorldState.loose_containers.size()
+	deer.take_hit(100.0, player)
+	await frames(2)
+	check(WorldState.loose_containers.size() == loose_count + 1, "un cerf tué donne de la viande")
+	var rabbit: Animal = main.director.spawn_animal(player.global_position + Vector2(100, 0), "rabbit")
+	var rabbit_start := rabbit.global_position
+	await frames(30)
+	check(rabbit.global_position.distance_to(player.global_position) > rabbit_start.distance_to(player.global_position), "le lapin s'enfuit")
+	rabbit.queue_free()
+	player.inventory.add_item("raw_meat", 2)
+	check(Recipes.blocker(player, "cooked_meat") == "Il faut un feu de camp à côté", "cuisson : il faut un feu de camp")
+	var fire: Structure = await _build(player, "campfire", taken)
+	check(fire != null and Recipes.blocker(player, "cooked_meat") == "", "feu de camp : on peut cuire")
+	main.hud.craft_panel._on_action("cooked_meat")
+	check(player.inventory.count_of("cooked_meat") == 1, "viande grillée")
+
+	print("Lieux")
+	var gen := WorldGen.new(WorldState.world_seed)
+	var market := gen.generate_chunk(Vector2i(2, 0))
+	var shelves := 0
+	for o: Dictionary in market["objects"]:
+		if o["type"] == "shelf":
+			shelves += 1
+	check(shelves >= 10, "supermarché fait main avec ses rayons (%d)" % shelves)
+	check(gen.zone_quality(Vector2i(-6, 5) * Iso.CHUNK_SIZE + Vector2i(8, 8)) > 0.9, "la base militaire est une zone très dangereuse")
+	var lockers := 0
+	for o: Dictionary in gen.generate_chunk(Vector2i(-6, 5))["objects"]:
+		if o["type"] == "locker":
+			lockers += 1
+	check(lockers >= 6, "casiers militaires (%d)" % lockers)
 
 	print("Événements")
 	var horde: Array = main.events_director.start_horde(6)

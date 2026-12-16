@@ -94,7 +94,9 @@ func _make_row(id: String) -> Control:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_theme_font_size_override("font_size", 16)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var station := "  [établi]" if recipe.has("station") else ""
+	var station := ""
+	if recipe.has("station"):
+		station = "  [établi]" if recipe["station"] == "workbench" else "  [feu de camp]"
 	info.text = "%s%s\n%s\nCoût (sac + coffres) : %s" % [recipe["name"], station, recipe["desc"], Recipes.cost_text(id, player)]
 	row.add_child(info)
 

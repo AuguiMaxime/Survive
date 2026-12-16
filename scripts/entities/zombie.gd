@@ -123,7 +123,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_target() -> void:
-	var detect: float = data["detect"] * (1.3 if GameTime.is_night() else 1.0)
+	var detect: float = data["detect"] * (1.3 if GameTime.is_night() else 1.0) * Weather.detection_multiplier()
 	if target != null:
 		if not is_instance_valid(target) or target.get("is_dead") \
 				or global_position.distance_to(target.global_position) > detect * 2.5:

@@ -86,6 +86,29 @@ func _ready() -> void:
 	main.hud.craft_panel.open("structure")
 	await _wait(5)
 	await _shot(out_dir + "/8_craft.png")
+	main.hud.craft_panel.hide()
+
+	main.chunks.place_structure("chest", origin + Vector2i(-1, 3))
+	main.chunks.place_structure("rain_collector", origin + Vector2i(1, 3))
+	main.director.spawn_animal(player.global_position + Vector2(-220, 60), "deer")
+	main.director.spawn_animal(player.global_position + Vector2(180, 200), "rabbit")
+	Weather.set_state("rain", 5)
+	Weather.strength = 1.0
+	await _wait(30)
+	await _shot(out_dir + "/9_pluie.png")
+	Weather.set_state("fog", 5)
+	Weather.strength = 1.0
+	await _wait(5)
+	await _shot(out_dir + "/10_brouillard.png")
+	Weather.set_state("clear", 5)
+
+	for place: Array in [[Vector2i(2, 0), "11_supermarche"], [Vector2i(3, -3), "12_hopital"], [Vector2i(-6, 5), "13_base_militaire"]]:
+		var chunk: Vector2i = place[0]
+		player.global_position = Iso.tile_center(chunk * Iso.CHUNK_SIZE + Vector2i(7, 9))
+		main.chunks.load_around_now(player.global_position)
+		main._camera.reset_smoothing()
+		await _wait(20)
+		await _shot(out_dir + "/" + place[1] + ".png")
 	get_tree().quit()
 
 

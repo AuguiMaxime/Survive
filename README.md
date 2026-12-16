@@ -3,11 +3,12 @@
 Jeu mobile (Android) de survie post-apocalyptique en vue isométrique, inspiré de
 Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**.
 
-> État : **version 0.2**. Tous les graphismes sont des formes provisoires
+> État : **version 0.3**. Tous les graphismes sont des formes provisoires
 > dessinées par le code (aucun asset), faciles à remplacer plus tard.
 
 ![Menu](docs/captures/menu.png)
 ![Base de nuit](docs/captures/base_nuit.png)
+![Pluie](docs/captures/pluie.png)
 
 ## Ce que contient le prototype
 
@@ -21,12 +22,16 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 | Bois | Frapper ou toucher un arbre donne du bois ; l'arbre tombe au 3e coup et reste coupé |
 | Zombies | Rôdeur, Coureur (rapide), Colosse (costaud, casse les murs) et boss **Mastodonte**. Les zones riches (loin du départ) sont gardées par les plus dangereux. Ils cassent les constructions qui les bloquent, viennent voir les bruits et lâchent parfois du butin |
 | Craft et déblocages | Bouton **Craft** : onglets Objets / Constructions. Chaque plan demande un niveau ; les plus avancés coûtent des points de déblocage (1 par niveau, façon ARK). Certains demandent d'être à côté d'un **établi** |
-| Constructions | Feu de camp (lumière, on peut dormir à côté), mur en bois, mur renforcé, porte (tap pour ouvrir/fermer), barricade à pointes (blesse qui la frappe), lit (point de réapparition), établi, tourelle (tap pour la charger en balles 9mm, tire seule). Mode construction : fantôme vert/rouge, toucher le sol pour le déplacer, **Poser** / **Annuler** |
+| Constructions | Coffre, récupérateur d'eau, feu de camp (lumière, cuisson, on peut dormir à côté), mur en bois, mur renforcé, porte (tap pour ouvrir/fermer), barricade à pointes (blesse qui la frappe), lit (point de réapparition), établi, tourelle (tap pour la charger en balles 9mm, tire seule). Mode construction : fantôme vert/rouge, toucher le sol pour le déplacer, **Poser** / **Annuler** |
 | Armes | Mêlée : poings, couteau, batte, lance, hache (2 bois par coup). À feu : pistolet (balles 9mm) et fusil à pompe (cartouches, touche plusieurs cibles). Visée automatique, munitions, usure, et le bruit attire les zombies |
 | Événements | **Hordes** certaines nuits dès le jour 2 (plus grosses chaque jour, arrivent d'une direction annoncée) ; **pillards** armés en journée ; **inconnus** qui demandent à vous suivre : ils vous aident... et la plupart finissent par vous trahir (ils volent un objet et vous tirent dessus) |
 | Jour / nuit | 1 h de jeu = 40 s. La nuit : plus sombre, lampe autour du joueur, zombies plus nombreux, rapides et attentifs |
 | Sommeil | Toucher un lit pour dormir (le temps s'accélère), impossible si des zombies sont proches |
-| Mort | Réapparition au lit le plus proche ; tout l'inventaire reste sur votre cadavre, qu'on peut aller fouiller |
+| Mort | Réapparition au lit le plus proche ; **tout ce que vous portiez est perdu**. Rangez vos affaires dans des coffres |
+| Coffres et base | Coffre de 20 cases (construction). Comme dans Palworld, tout ce qui est dans les coffres à moins de ~10 cases compte pour fabriquer et construire, sans le porter sur soi |
+| Météo | Beau temps, pluie, brouillard, orage (éclairs). Pluie et brouillard réduisent la vue des zombies ; être mouillé fatigue plus vite. Le **récupérateur d'eau** se remplit quand il pleut |
+| Chasse et cuisine | Lapins et cerfs s'enfuient quand on approche ; ils donnent de la viande crue (risque d'être malade) à griller au **feu de camp** |
+| Lieux faits main | **Supermarché** (rayons de nourriture), **Hôpital Saint-Jean** (pharmacie), **Base militaire** (casiers d'armes et de munitions, zone la plus dangereuse). Leur nom s'affiche en entrant |
 | Carte | Monde en chunks de 16x16 cases, chargés autour du joueur et déchargés au loin : la carte est virtuellement infinie. Maison de départ faite main + forêts, routes et maisons procédurales |
 | XP | Gagnée en tuant, en fouillant, en coupant du bois ; un point de déblocage par niveau (pour le futur arbre de craft façon ARK) |
 | Menu principal | **Continuer** (affiche le jour et le niveau de la partie), **Nouvelle partie** (nouveau monde, demande confirmation si une partie existe), **Quitter** |
@@ -88,10 +93,11 @@ Le préréglage d'export Android est déjà dans `export_presets.cfg`
 ```
 godot --headless --path . res://tests/smoke_test.tscn
 ```
-Lance le jeu sans écran et vérifie 76 points (génération, fouille, combat,
+Lance le jeu sans écran et vérifie 95 points (génération, fouille, combat,
 usure des armes, bois, jour/nuit, mort et réapparition, streaming des chunks,
 craft et déblocages, constructions, tourelle, types de zombies, armes à feu,
-hordes, pillards, faux alliés, pause, sauvegarde puis rechargement). Le test utilise son propre fichier et ne
+hordes, pillards, faux alliés, coffres de base, météo, chasse, cuisine, lieux,
+pause, sauvegarde puis rechargement). Le test utilise son propre fichier et ne
 touche pas à votre sauvegarde.
 Code de sortie 0 = tout est bon.
 `tests/screenshot.tscn` produit les captures de `docs/captures`.
@@ -104,6 +110,7 @@ scripts/
   autoload/             singletons globaux
     item_db.gd          objets et tables de loot (ajouter un objet = une entrée)
     game_time.gd        horloge jour/nuit
+    weather.gd          météo et ses effets
     world_state.gd      ce qui a changé dans le monde (base des sauvegardes et du multi)
     save_manager.gd     sauvegarde JSON (user://saves/partie.json), sauvegarde auto, changement de scène
     progression.gd      XP, niveaux et plans débloqués
@@ -112,10 +119,12 @@ scripts/
     input_setup.gd      actions d'entrée
   world/                iso.gd (maths isométriques), world_gen.gd (génération + plans faits main),
                         chunk*.gd (chunks et leur chargement)
-  entities/             player, zombie (types), survivor (pillards, alliés, traîtres), inventory, survival_stats
+  entities/             player, zombie (types), survivor (pillards, alliés, traîtres), animal (gibier),
+                        inventory, survival_stats
   objects/              mur, arbre, lit, conteneur, structure (constructions du joueur)
   systems/              zombie_director (apparitions), event_director (hordes, pillards, inconnus),
-                        build_controller (mode construction), player_controller (entrées -> joueur)
+                        build_controller (mode construction), weather_overlay (pluie, brouillard),
+                        player_controller (entrées -> joueur)
   ui/                   menu principal, hud (pause, dialogues), craft_panel, joystick tactile, boutons, inventaire
 ```
 
@@ -135,7 +144,6 @@ Choix qui préparent la suite :
 
 ## Prochaines étapes possibles
 
-Météo (pluie, brouillard), cuisine et chasse, villes et lieux faits main
-(hôpital, base militaire), plus d'événements (convois, camps de survivants,
+Plus de lieux (villes entières, prison, station-service), plus d'événements (convois, camps de survivants,
 otages), compagnons fidèles, véhicules, plusieurs emplacements de sauvegarde,
 pathfinding des zombies, sons, vrais graphismes, puis le coop.

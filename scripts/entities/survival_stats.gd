@@ -32,7 +32,7 @@ func _process(delta: float) -> void:
 	if sleeping:
 		fatigue = maxf(0.0, fatigue - SLEEP_RECOVERY_PER_HOUR * hours)
 	else:
-		fatigue = minf(100.0, fatigue + FATIGUE_PER_HOUR * hours)
+		fatigue = minf(100.0, fatigue + FATIGUE_PER_HOUR * hours * Weather.fatigue_multiplier())
 
 	if hunger <= 0.0 or thirst <= 0.0:
 		damage(STARVING_DAMAGE_PER_HOUR * hours)

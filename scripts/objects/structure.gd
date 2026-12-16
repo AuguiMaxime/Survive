@@ -12,6 +12,7 @@ const TYPES := {
 	"barricade": {"name": "Barricade", "hp": 120.0, "blocks": true, "color": Color(0.45, 0.35, 0.22)},
 	"workbench": {"name": "Établi", "hp": 100.0, "blocks": true, "color": Color(0.50, 0.38, 0.24)},
 	"bed": {"name": "Lit", "hp": 80.0, "blocks": false, "color": Color(0.45, 0.30, 0.20)},
+	"rain_collector": {"name": "Récupérateur d'eau", "hp": 60.0, "blocks": true, "color": Color(0.35, 0.45, 0.60)},
 	"chest": {"name": "Coffre", "hp": 100.0, "blocks": true, "color": Color(0.60, 0.42, 0.22)},
 	"turret": {"name": "Tourelle", "hp": 150.0, "blocks": true, "color": Color(0.35, 0.37, 0.40)},
 }
@@ -59,6 +60,11 @@ func _ready() -> void:
 		add_to_group("interactable")
 	if type == "workbench":
 		add_to_group("workbench")
+	if type == "campfire":
+		add_to_group("campfire")
+	if type == "rain_collector":
+		add_to_group("interactable")
+		GameTime.hour_changed.connect(_on_hour)
 	if type == "bed":
 		WorldState.register_bed(entry["id"], global_position)
 	if def["blocks"]:
@@ -101,6 +107,15 @@ func interact(player: Player) -> void:
 			Events.crafting_requested.emit()
 		"chest":
 			Events.container_opened.emit(self, player)
+		"rain_collector":
+			var water := int(entry["data"].get("water", 0))
+			if water == 0:
+				Events.toast.emit("Le récupérateur est vide. Attendez la pluie.")
+				return
+			var left := player.inventory.add_item("water", water)
+			entry["data"]["water"] = left
+			Events.toast.emit("+%d Eau" % (water - left))
+			queue_redraw()
 		"turret":
 			var amount := player.inventory.count_of("ammo_9mm")
 			if amount == 0:
@@ -134,6 +149,12 @@ func take_structure_damage(amount: float, attacker: Node2D = null) -> void:
 		WorldState.remove_structure(entry["id"], entry["tile"])
 		queue_free()
 	queue_redraw()
+
+
+func _on_hour(_hour: int) -> void:
+	if Weather.is_raining():
+		entry["data"]["water"] = mini(int(entry["data"].get("water", 0)) + 1, 5)
+		queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -191,6 +212,12 @@ func _draw() -> void:
 			for i in 5:
 				var x := -24.0 + i * 12.0
 				draw_line(Vector2(x, -10), Vector2(x + 6, -34), Color(0.75, 0.75, 0.70), 3.0)
+		"rain_collector":
+			_draw_block(color, 0.55, 26.0)
+			var level := int(entry["data"].get("water", 0)) / 5.0
+			draw_colored_polygon(Iso.diamond(Vector2(0, -26), 0.45), Color(0.15, 0.2, 0.3))
+			if level > 0.0:
+				draw_colored_polygon(Iso.diamond(Vector2(0, -26), 0.45 * level), Color(0.35, 0.6, 1.0))
 		"chest":
 			_draw_block(color, 0.6, 20.0)
 			draw_line(Vector2(-19, -12), Vector2(0, -3), color.darkened(0.6), 2.0)

@@ -273,8 +273,8 @@ func _layout() -> void:
 	craft_button.position = Vector2(size.x - 185, size.y - 255)
 	place_button.position = Vector2(size.x - 290, size.y - 100)
 	cancel_build_button.position = Vector2(size.x - 300, size.y - 230)
-	_clock.position = Vector2(size.x * 0.5 - 150, 10)
-	_clock.size = Vector2(300, 30)
+	_clock.position = Vector2(size.x * 0.5 - 260, 10)
+	_clock.size = Vector2(520, 30)
 	_level.position = Vector2(size.x - 330, 12)
 	_weapon.position = Vector2(size.x - 330, 36)
 	_toast.position = Vector2(size.x * 0.5 - 300, size.y - 56)
@@ -302,7 +302,7 @@ func blocks_point(pos: Vector2) -> bool:
 
 
 func _process(delta: float) -> void:
-	_clock.text = GameTime.clock_text() + ("  (nuit)" if GameTime.is_night() else "")
+	_clock.text = "%s%s · %s" % [GameTime.clock_text(), "  (nuit)" if GameTime.is_night() else "", Weather.display_name()]
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		_toast.modulate.a = clampf(_toast_time / 0.5, 0.0, 1.0)

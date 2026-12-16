@@ -23,6 +23,11 @@ const RECIPES := {
 		"cost": {"cloth": 2}, "level": 1, "points": 0,
 		"desc": "Soigne 25 points de santé.",
 	},
+	"cooked_meat": {
+		"name": "Viande grillée", "kind": "item", "result": "cooked_meat", "count": 1,
+		"cost": {"raw_meat": 1}, "level": 1, "points": 0, "station": "campfire",
+		"desc": "Cuire la viande au feu de camp : nourrit bien, sans risque.",
+	},
 	"axe": {
 		"name": "Hache", "kind": "item", "result": "axe", "count": 1,
 		"cost": {"wood": 3, "scrap": 3}, "level": 2, "points": 1, "station": "workbench",
@@ -48,6 +53,11 @@ const RECIPES := {
 		"name": "Coffre", "kind": "structure", "result": "chest",
 		"cost": {"wood": 6}, "level": 1, "points": 0,
 		"desc": "Stockage de 20 cases. Son contenu sert au craft dans toute la base.",
+	},
+	"rain_collector": {
+		"name": "Récupérateur d'eau", "kind": "structure", "result": "rain_collector",
+		"cost": {"wood": 4, "cloth": 2}, "level": 2, "points": 0,
+		"desc": "Se remplit quand il pleut (1 eau par heure de pluie, 5 max).",
 	},
 	"wood_wall": {
 		"name": "Mur en bois", "kind": "structure", "result": "wood_wall",
@@ -148,7 +158,7 @@ func blocker(player: Player, id: String) -> String:
 	if not has_resources(player, id):
 		return "Ressources manquantes"
 	if not near_station(player, id):
-		return "Il faut un établi à côté"
+		return "Il faut un établi à côté" if get_recipe(id)["station"] == "workbench" else "Il faut un feu de camp à côté"
 	return ""
 
 

@@ -34,6 +34,75 @@ const HANDMADE := {
 	],
 }
 
+## Lieux importants faits main : nom, qualité (loot et danger) et plan.
+## Légende en plus : M armoire à pharmacie, L casier militaire, S rayon,
+## V épave de voiture.
+const PLACES := {
+	Vector2i(2, 0): {
+		"name": "Supermarché", "quality": 0.4,
+		"map": [
+			"gggggggggggggggg",
+			"g##############g",
+			"g#SS.SS.SS.SS.#g",
+			"g#............#g",
+			"g#SS.SS.SS.SS.#g",
+			"g#............#g",
+			"g#SS.SS.SS.FF.#g",
+			"g#............#g",
+			"g#C..........C#g",
+			"g#####....#####g",
+			"rrrrrrrrrrrrrrrr",
+			"rrrrrrrrrrrrrrrr",
+			"rrVrrrrrrVrrrrrr",
+			"ggggggggggggTggg",
+			"gTgggggggggggggg",
+			"gggggggTgggggggg",
+		],
+	},
+	Vector2i(3, -3): {
+		"name": "Hôpital Saint-Jean", "quality": 0.7,
+		"map": [
+			"gggggggggggggggg",
+			"gTg##########gTg",
+			"ggg#BM.#.MB.#ggg",
+			"ggg#...#....#ggg",
+			"ggg#B..#..B.#ggg",
+			"ggg##.###.###ggg",
+			"ggg#........#ggg",
+			"ggg#MM....MM#ggg",
+			"ggg#........#ggg",
+			"ggg#C.....C.#ggg",
+			"ggg####..####ggg",
+			"ggggggg..ggggggg",
+			"gggVggg..gggVggg",
+			"gggggggddggggggg",
+			"gTggggggdgggggTg",
+			"gggggggggggggggg",
+		],
+	},
+	Vector2i(-6, 5): {
+		"name": "Base militaire", "quality": 0.95,
+		"map": [
+			"################",
+			"#rrrrrrrrrrrrrr#",
+			"#rLLLrrrrLLLrrr#",
+			"#rrrrrrrrrrrrrr#",
+			"#rr####rr####rr#",
+			"#rr#LL#rr#CC#rr#",
+			"#rr#..#rr#..#rr#",
+			"#rr##.#rr##.#rr#",
+			"#rrrrrrrrrrrrrr#",
+			"#rrrrVrrrrVrrrr#",
+			"#rrrrrrrrrrrrrr#",
+			"#rrrrrrrrrrrrrr#",
+			"#rrrrrrrrrrrrrr#",
+			"#rrrrrrrrrrrrrr#",
+			"#rrrrrrrrrrrrrr#",
+			"#######rr#######",
+		],
+	},
+}
+
 var world_seed: int
 var _terrain := FastNoiseLite.new()
 var _danger := FastNoiseLite.new()
@@ -50,6 +119,9 @@ func _init(seed_value: int) -> void:
 ## Qualité/danger d'une zone, de 0 (pauvre, zombies faibles) à 1 (riche, dangereuse).
 ## Augmente en s'éloignant du point de départ.
 func zone_quality(tile: Vector2i) -> float:
+	var place: Dictionary = PLACES.get(Iso.tile_to_chunk(tile), {})
+	if not place.is_empty():
+		return place["quality"]
 	var dist_in_chunks := Vector2(tile).length() / float(Iso.CHUNK_SIZE)
 	var q := dist_in_chunks / 14.0 + _danger.get_noise_2d(tile.x, tile.y) * 0.35
 	return clampf(q, 0.0, 1.0)
@@ -70,7 +142,7 @@ func generate_chunk(coord: Vector2i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(coord.x, coord.y, world_seed))
 
-	var handmade: Array = HANDMADE.get(coord, [])
+	var handmade: Array = HANDMADE.get(coord, PLACES.get(coord, {}).get("map", []))
 	var house := Rect2i()
 	if handmade.is_empty():
 		house = _pick_house_rect(origin, rng)
@@ -97,7 +169,7 @@ func generate_chunk(coord: Vector2i) -> Dictionary:
 	for n in objects.size():
 		var o: Dictionary = objects[n]
 		o["id"] = "%d_%d_%d" % [coord.x, coord.y, n]
-		if o["type"] in ["wall", "crate", "fridge", "car", "tree", "bed"]:
+		if o["type"] in ["wall", "crate", "fridge", "car", "tree", "bed", "medical", "locker", "shelf"]:
 			blocked[o["tile"]] = o["id"]
 
 	return {
@@ -125,6 +197,18 @@ func _handmade_tile(ch: String, t: Vector2i, ground: PackedByteArray, i: int, ob
 		"F":
 			ground[i] = Ground.FLOOR
 			objects.append({"type": "fridge", "tile": t})
+		"M":
+			ground[i] = Ground.FLOOR
+			objects.append({"type": "medical", "tile": t})
+		"L":
+			ground[i] = Ground.FLOOR
+			objects.append({"type": "locker", "tile": t})
+		"S":
+			ground[i] = Ground.FLOOR
+			objects.append({"type": "shelf", "tile": t})
+		"V":
+			ground[i] = Ground.ROAD
+			objects.append({"type": "car", "tile": t})
 		"T":
 			ground[i] = Ground.GRASS
 			objects.append({"type": "tree", "tile": t})

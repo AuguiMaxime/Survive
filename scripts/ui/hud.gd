@@ -346,12 +346,12 @@ func _update_weapon() -> void:
 func _on_container_opened(container: Node, who: Node) -> void:
 	if who == player:
 		craft_panel.hide()
-		inventory_panel.open_container(container as LootContainer)
+		inventory_panel.open_container(container as Node2D)
 
 
 func _on_player_died() -> void:
 	inventory_panel.close_panel()
-	_overlay_label.text = "Vous êtes mort.\nVos affaires sont restées sur votre cadavre."
+	_overlay_label.text = "Vous êtes mort.\nTout ce que vous portiez est perdu."
 	_wake_button.hide()
 	_overlay.show()
 

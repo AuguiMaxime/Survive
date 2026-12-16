@@ -8,7 +8,8 @@ const SLOT_SIZE := Vector2(72, 72)
 const MAX_OPEN_DISTANCE := 110.0
 
 var player: Player
-var container: LootContainer = null
+## Conteneur ouvert (LootContainer ou coffre) : un Node2D qui a `inventory`.
+var container: Node2D = null
 var selected := -1
 
 var _title: Label
@@ -100,7 +101,7 @@ func open_inventory() -> void:
 	refresh()
 
 
-func open_container(c: LootContainer) -> void:
+func open_container(c: Node2D) -> void:
 	_set_container(c)
 	selected = -1
 	show()
@@ -119,13 +120,13 @@ func toggle_inventory() -> void:
 		open_inventory()
 
 
-func _set_container(c: LootContainer) -> void:
+func _set_container(c: Node2D) -> void:
 	if container != null and is_instance_valid(container) \
-			and container.inventory.changed.is_connected(_refresh_if_open):
-		container.inventory.changed.disconnect(_refresh_if_open)
+			and _cinv().changed.is_connected(_refresh_if_open):
+		_cinv().changed.disconnect(_refresh_if_open)
 	container = c
 	if container != null:
-		container.inventory.changed.connect(_refresh_if_open)
+		_cinv().changed.connect(_refresh_if_open)
 
 
 func _process(_delta: float) -> void:
@@ -148,10 +149,10 @@ func refresh() -> void:
 		return
 	var has_container := container != null and is_instance_valid(container)
 	_container_box.visible = has_container
-	_title.text = "Fouille" if has_container else "Inventaire"
+	_title.text = ("Fouille" if container is LootContainer else "Stockage") if has_container else "Inventaire"
 	if has_container:
-		_container_label.text = container.display_name()
-		_fill_grid(_container_grid, container.inventory, true)
+		_container_label.text = str(container.call("display_name"))
+		_fill_grid(_container_grid, _cinv(), true)
 	_fill_grid(_player_grid, player.inventory, false)
 	_update_info()
 
@@ -200,11 +201,11 @@ func _on_slot_pressed(inv: Inventory, index: int, is_container: bool) -> void:
 	if container != null and is_instance_valid(container):
 		if inv.get_slot(index) == null:
 			return
-		var destination := player.inventory if is_container else container.inventory
+		var destination := player.inventory if is_container else _cinv()
 		if not is_container and index == player.equipped_index:
 			player.equipped_index = -1
 		if inv.move_slot_to(index, destination):
-			if is_container:
+			if is_container and container is LootContainer:
 				Progression.add_xp(1)
 		else:
 			Events.toast.emit("Plus de place")
@@ -216,9 +217,9 @@ func _on_slot_pressed(inv: Inventory, index: int, is_container: bool) -> void:
 func _take_all() -> void:
 	if container == null or not is_instance_valid(container):
 		return
-	var inv := container.inventory
+	var inv := _cinv()
 	for i in inv.size():
-		if inv.get_slot(i) != null and inv.move_slot_to(i, player.inventory):
+		if inv.get_slot(i) != null and inv.move_slot_to(i, player.inventory) and container is LootContainer:
 			Progression.add_xp(1)
 		if not is_instance_valid(container):
 			break
@@ -259,3 +260,7 @@ func _on_drop() -> void:
 	player.drop_slot(selected)
 	selected = -1
 	refresh()
+
+
+func _cinv() -> Inventory:
+	return container.get("inventory") as Inventory

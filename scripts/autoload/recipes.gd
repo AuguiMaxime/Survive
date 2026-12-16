@@ -7,6 +7,9 @@ extends Node
 ## station "workbench" : il faut être à côté d'un établi.
 
 const WORKBENCH_RANGE := 160.0
+## Comme dans Palworld : à cette distance d'un coffre, son contenu compte
+## pour fabriquer et construire, sans le porter sur soi.
+const BASE_RANGE := 700.0
 
 const RECIPES := {
 	# --- Objets ---
@@ -40,6 +43,11 @@ const RECIPES := {
 		"name": "Feu de camp", "kind": "structure", "result": "campfire",
 		"cost": {"wood": 5}, "level": 1, "points": 0,
 		"desc": "Éclaire la nuit. On récupère de l'énergie en se reposant à côté.",
+	},
+	"chest": {
+		"name": "Coffre", "kind": "structure", "result": "chest",
+		"cost": {"wood": 6}, "level": 1, "points": 0,
+		"desc": "Stockage de 20 cases. Son contenu sert au craft dans toute la base.",
 	},
 	"wood_wall": {
 		"name": "Mur en bois", "kind": "structure", "result": "wood_wall",
@@ -96,10 +104,26 @@ func sorted_ids(kind: String) -> Array:
 	return ids
 
 
-func has_resources(inventory: Inventory, id: String) -> bool:
+## Le sac du joueur puis les coffres de la base (à portée).
+func base_inventories(player: Player) -> Array:
+	var result: Array = [player.inventory]
+	for chest: Node2D in player.get_tree().get_nodes_in_group("chests"):
+		if chest.global_position.distance_to(player.global_position) <= BASE_RANGE:
+			result.append(chest.get("inventory"))
+	return result
+
+
+func available(player: Player, item: String) -> int:
+	var total := 0
+	for inv: Inventory in base_inventories(player):
+		total += inv.count_of(item)
+	return total
+
+
+func has_resources(player: Player, id: String) -> bool:
 	var cost: Dictionary = get_recipe(id).get("cost", {})
 	for item: String in cost:
-		if inventory.count_of(item) < int(cost[item]):
+		if available(player, item) < int(cost[item]):
 			return false
 	return true
 
@@ -121,22 +145,35 @@ func blocker(player: Player, id: String) -> String:
 		if Progression.level < int(recipe["level"]):
 			return "Niveau %d requis" % int(recipe["level"])
 		return "À débloquer (%d pt)" % int(recipe["points"])
-	if not has_resources(player.inventory, id):
+	if not has_resources(player, id):
 		return "Ressources manquantes"
 	if not near_station(player, id):
 		return "Il faut un établi à côté"
 	return ""
 
 
-func pay(inventory: Inventory, id: String) -> void:
+## Retire le coût : d'abord du sac, puis des coffres de la base.
+func pay(player: Player, id: String) -> void:
 	var cost: Dictionary = get_recipe(id).get("cost", {})
 	for item: String in cost:
-		inventory.remove_item(item, int(cost[item]))
+		var left := int(cost[item])
+		for inv: Inventory in base_inventories(player):
+			var taken := mini(left, inv.count_of(item))
+			if taken > 0:
+				inv.remove_item(item, taken)
+				left -= taken
+			if left <= 0:
+				break
 
 
-func cost_text(id: String) -> String:
+## "4/10 Bois, 1/2 Ferraille" (disponible dans le sac et les coffres / requis).
+func cost_text(id: String, player: Player = null) -> String:
 	var parts: Array = []
 	var cost: Dictionary = get_recipe(id).get("cost", {})
 	for item: String in cost:
-		parts.append("%d %s" % [int(cost[item]), ItemDB.get_item(item)["name"]])
+		var name: String = ItemDB.get_item(item)["name"]
+		if player != null:
+			parts.append("%d/%d %s" % [mini(available(player, item), 999), int(cost[item]), name])
+		else:
+			parts.append("%d %s" % [int(cost[item]), name])
 	return ", ".join(parts)

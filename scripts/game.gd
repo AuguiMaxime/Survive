@@ -190,8 +190,9 @@ func find_interactable_near(world_pos: Vector2) -> Node2D:
 # --- Mort et réapparition -------------------------------------------------------
 
 func _on_player_died() -> void:
-	var items := player.inventory.take_all()
-	spawn_loot("corpse", player.global_position, items)
+	# Tout ce que le joueur portait est perdu. Les coffres de la base sont là
+	# pour mettre ses affaires à l'abri.
+	player.inventory.take_all()
 	await get_tree().create_timer(RESPAWN_DELAY).timeout
 	respawn_player()
 

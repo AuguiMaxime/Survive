@@ -95,7 +95,7 @@ func _make_row(id: String) -> Control:
 	info.add_theme_font_size_override("font_size", 16)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var station := "  [établi]" if recipe.has("station") else ""
-	info.text = "%s%s\n%s\nCoût : %s" % [recipe["name"], station, recipe["desc"], Recipes.cost_text(id)]
+	info.text = "%s%s\n%s\nCoût (sac + coffres) : %s" % [recipe["name"], station, recipe["desc"], Recipes.cost_text(id, player)]
 	row.add_child(info)
 
 	var button := Button.new()
@@ -137,7 +137,7 @@ func _on_action(id: String) -> void:
 		hide()
 		build_requested.emit(id)
 		return
-	Recipes.pay(player.inventory, id)
+	Recipes.pay(player, id)
 	var left := player.inventory.add_item(recipe["result"], int(recipe["count"]))
 	Progression.add_xp(3)
 	Events.toast.emit("%s fabriqué(e)%s" % [recipe["name"], " (sac plein, une partie est perdue)" if left > 0 else ""])

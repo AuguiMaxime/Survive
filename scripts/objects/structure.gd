@@ -12,6 +12,7 @@ const TYPES := {
 	"barricade": {"name": "Barricade", "hp": 120.0, "blocks": true, "color": Color(0.45, 0.35, 0.22)},
 	"workbench": {"name": "Établi", "hp": 100.0, "blocks": true, "color": Color(0.50, 0.38, 0.24)},
 	"bed": {"name": "Lit", "hp": 80.0, "blocks": false, "color": Color(0.45, 0.30, 0.20)},
+	"chest": {"name": "Coffre", "hp": 100.0, "blocks": true, "color": Color(0.60, 0.42, 0.22)},
 	"turret": {"name": "Tourelle", "hp": 150.0, "blocks": true, "color": Color(0.35, 0.37, 0.40)},
 }
 const TURRET_RANGE := 320.0
@@ -29,6 +30,8 @@ var _cooldown := 0.0
 var _tracer := Vector2.ZERO
 var _tracer_time := 0.0
 var _light: PointLight2D
+## Contenu d'un coffre (gardé dans WorldState.containers sous l'id de la construction).
+var inventory: Inventory
 
 
 static func max_hp(structure_type: String) -> float:
@@ -46,7 +49,13 @@ func _ready() -> void:
 	add_to_group("structures")
 	collision_layer = 1
 	collision_mask = 0
-	if type in ["wood_door", "workbench", "turret", "bed", "campfire"]:
+	if type == "chest":
+		add_to_group("chests")
+		inventory = WorldState.get_container(entry["id"])
+		if inventory == null:
+			inventory = Inventory.new(20)
+			WorldState.store_container(entry["id"], inventory)
+	if type in ["wood_door", "workbench", "turret", "bed", "campfire", "chest"]:
 		add_to_group("interactable")
 	if type == "workbench":
 		add_to_group("workbench")
@@ -90,6 +99,8 @@ func interact(player: Player) -> void:
 			_apply_door_state()
 		"workbench":
 			Events.crafting_requested.emit()
+		"chest":
+			Events.container_opened.emit(self, player)
 		"turret":
 			var amount := player.inventory.count_of("ammo_9mm")
 			if amount == 0:
@@ -116,6 +127,10 @@ func take_structure_damage(amount: float, attacker: Node2D = null) -> void:
 		attacker.take_hit(SPIKE_DAMAGE, self)
 	if float(entry["hp"]) <= 0.0:
 		Events.toast.emit("%s détruit(e) !" % def["name"])
+		if inventory != null:
+			# Le contenu d'un coffre détruit tombe au sol.
+			Events.loot_dropped.emit(global_position, inventory.take_all())
+			WorldState.forget_container(entry["id"])
 		WorldState.remove_structure(entry["id"], entry["tile"])
 		queue_free()
 	queue_redraw()
@@ -176,6 +191,11 @@ func _draw() -> void:
 			for i in 5:
 				var x := -24.0 + i * 12.0
 				draw_line(Vector2(x, -10), Vector2(x + 6, -34), Color(0.75, 0.75, 0.70), 3.0)
+		"chest":
+			_draw_block(color, 0.6, 20.0)
+			draw_line(Vector2(-19, -12), Vector2(0, -3), color.darkened(0.6), 2.0)
+			draw_line(Vector2(0, -3), Vector2(19, -12), color.darkened(0.6), 2.0)
+			draw_rect(Rect2(-3, -10, 6, 6), Color(0.85, 0.75, 0.3))
 		"workbench":
 			_draw_block(color, 0.75, 22.0)
 			draw_rect(Rect2(-8, -30, 16, 5), Color(0.6, 0.62, 0.65))

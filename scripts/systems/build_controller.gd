@@ -84,11 +84,11 @@ func confirm() -> bool:
 		Events.toast.emit(reason)
 		return false
 	var recipe := Recipes.get_recipe(recipe_id)
-	Recipes.pay(player.inventory, recipe_id)
+	Recipes.pay(player, recipe_id)
 	chunks.place_structure(recipe["result"], target)
 	Progression.add_xp(5)
 	Events.toast.emit("%s construit(e)" % recipe["name"])
-	if not Recipes.has_resources(player.inventory, recipe_id):
+	if not Recipes.has_resources(player, recipe_id):
 		cancel()
 	return true
 

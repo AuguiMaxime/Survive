@@ -131,8 +131,8 @@ func _run() -> void:
 	var corpse_found := false
 	for node in get_tree().get_nodes_in_group("interactable"):
 		if node is LootContainer and node.kind == "corpse":
-			corpse_found = not node.inventory.is_empty()
-	check(corpse_found, "les affaires sont sur le cadavre")
+			corpse_found = true
+	check(not corpse_found, "les affaires sont perdues pour de bon")
 	await get_tree().create_timer(3.5).timeout
 	check(not player.is_dead, "réapparition")
 	check(player.global_position.distance_to(bed_pos) < 1.0, "réapparition au lit")
@@ -168,6 +168,7 @@ func _run() -> void:
 	var saved_pos := player.global_position
 	var removed_count := WorldState.removed_objects.size()
 	var structure_count := _count_structures()
+	var saved_inventory := JSON.stringify(player.inventory.to_data())
 	var unlocked_count := Progression.unlocked.size()
 	var corpse_count := WorldState.loose_containers.size()
 	check(SaveManager.save_game(), "sauvegarde écrite")
@@ -186,7 +187,7 @@ func _run() -> void:
 	check(GameTime.day == 3, "jour restauré")
 	check(player.global_position.distance_to(saved_pos) < 1.0, "position du joueur restaurée")
 	check(absf(player.stats.hunger - 42.0) < 0.5, "jauges restaurées")
-	check(player.inventory.count_of("bat") == 1 and player.inventory.count_of("axe") == 1, "inventaire restauré")
+	check(player.inventory.count_of("bat") == 1 and JSON.stringify(player.inventory.to_data()) == saved_inventory, "inventaire restauré")
 	check(WorldState.removed_objects.size() == removed_count, "arbres coupés restaurés")
 	check(_count_structures() == structure_count and structure_count > 0, "constructions restaurées (%d)" % structure_count)
 	check(Progression.unlocked.size() == unlocked_count and unlocked_count > 0, "plans débloqués restaurés")
@@ -197,7 +198,11 @@ func _run() -> void:
 	for node in get_tree().get_nodes_in_group("interactable"):
 		if node is LootContainer and node.kind in LootContainer.LOOSE_KINDS:
 			loose += 1
-	check(corpse_count >= 1 and loose == corpse_count, "cadavre et butins restaurés avec le monde (%d)" % loose)
+	check(corpse_count >= 1 and loose == corpse_count, "butins au sol restaurés avec le monde (%d)" % loose)
+	var chest_ok := false
+	for node in get_tree().get_nodes_in_group("chests"):
+		chest_ok = chest_ok or node.inventory.count_of("cloth") == 3
+	check(chest_ok, "contenu du coffre restauré")
 	SaveManager.delete_save()
 
 
@@ -254,8 +259,8 @@ func _content_tests(player: Player) -> void:
 
 	print("Craft et déblocages")
 	check(Progression.is_unlocked("spear") and not Progression.is_unlocked("axe"), "plans de départ connus, avancés verrouillés")
-	player.inventory.add_item("wood", 20)
-	player.inventory.add_item("wood", 20)
+	for i in 3:
+		player.inventory.add_item("wood", 20)
 	player.inventory.add_item("cloth", 6)
 	player.inventory.add_item("scrap", 20)
 	player.inventory.add_item("scrap", 20)
@@ -277,18 +282,35 @@ func _content_tests(player: Player) -> void:
 	check(Recipes.blocker(player, "axe") == "", "établi à côté : hache fabricable")
 	main.hud.craft_panel._on_action("axe")
 	check(player.inventory.count_of("axe") == 1, "hache fabriquée")
+	print("Coffres de la base")
+	var chest: Structure = await _build(player, "chest", taken)
+	check(chest != null and chest.is_in_group("chests"), "coffre construit")
+	chest.interact(player)
+	check(_opened_container == chest, "toucher le coffre l'ouvre")
+	main.hud.inventory_panel.close_panel()
+	var wood_total := player.inventory.count_of("wood")
+	player.inventory.remove_item("wood", wood_total)
+	chest.inventory.add_item("wood", wood_total)
+	chest.inventory.add_item("cloth", 5)
+	player.inventory.remove_item("cloth", player.inventory.count_of("cloth"))
+	check(Recipes.blocker(player, "spear") == "", "la lance se fabrique avec le bois du coffre")
+	main.hud.craft_panel._on_action("bandage")
+	check(chest.inventory.count_of("cloth") == 3 and player.inventory.count_of("bandage") >= 1, "le craft puise dans le coffre")
+	player.global_position += Vector2(Recipes.BASE_RANGE + 200, 0)
+	check(not Recipes.has_resources(player, "spear"), "loin de la base, les coffres ne comptent plus")
+	player.global_position -= Vector2(Recipes.BASE_RANGE + 200, 0)
 	var door: Structure = await _build(player, "wood_door", taken)
 	check(door != null and door.is_blocking(), "porte construite, fermée")
 	door.interact(player)
 	check(not door.is_blocking(), "porte ouverte d'un tap")
 	var wall: Structure = await _build(player, "wood_wall", taken)
 	check(wall != null and not main.chunks.can_build_at(wall.entry["tile"]), "mur construit, case occupée")
-	var wall_id: String = wall.entry["id"]
+	var wall_tile: Vector2i = wall.entry["tile"]
 	for i in 30:
 		if is_instance_valid(wall):
 			wall.take_structure_damage(10.0)
 	await frames(2)
-	check(not is_instance_valid(wall) and WorldState.structure_at(taken[2]).is_empty(), "mur détruit et retiré du monde")
+	check(not is_instance_valid(wall) and WorldState.structure_at(wall_tile).is_empty(), "mur détruit et retiré du monde")
 	var barricade: Structure = await _build(player, "barricade", taken)
 	var z: Zombie = main.director.spawn_at(barricade.global_position + Vector2(60, 0))
 	await frames(1)

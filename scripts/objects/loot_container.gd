@@ -9,13 +9,16 @@ const KINDS := {
 	"fridge": {"name": "Frigo", "size": 8, "color": Color(0.85, 0.87, 0.90), "height": 40.0},
 	"car": {"name": "Épave de voiture", "size": 10, "color": Color(0.45, 0.20, 0.18), "height": 22.0},
 	"corpse": {"name": "Votre cadavre", "size": 24, "color": Color(0.35, 0.12, 0.12), "height": 6.0},
+	"bag": {"name": "Butin", "size": 8, "color": Color(0.30, 0.32, 0.22), "height": 8.0},
 }
+## Conteneurs posés pendant la partie : ils disparaissent une fois vidés.
+const LOOSE_KINDS := ["corpse", "bag"]
 
 var object_id := ""
 var kind := "crate"
 var quality := 0.0
 var inventory: Inventory
-## Pour un cadavre : objets à y mettre à sa création.
+## Pour un cadavre ou un butin : objets à y mettre à sa création.
 var preset_items: Array = []
 
 
@@ -23,7 +26,7 @@ func _ready() -> void:
 	add_to_group("interactable")
 	collision_layer = 1
 	collision_mask = 0
-	if kind != "corpse":
+	if kind not in LOOSE_KINDS:
 		var shape := CollisionPolygon2D.new()
 		shape.polygon = Iso.diamond(Vector2.ZERO, 0.6 if kind != "car" else 0.9)
 		add_child(shape)
@@ -31,15 +34,15 @@ func _ready() -> void:
 	inventory = WorldState.get_container(object_id)
 	if inventory == null:
 		inventory = Inventory.new(KINDS[kind]["size"])
-		if kind == "corpse":
+		if kind in LOOSE_KINDS:
 			for item: Dictionary in preset_items:
-				inventory.add_item(item["id"], item["count"], item["durability"])
+				inventory.add_item(item["id"], int(item["count"]), int(item.get("durability", -1)))
 		else:
 			_roll_loot()
 		WorldState.store_container(object_id, inventory)
-	if kind == "corpse":
-		inventory.changed.connect(_on_corpse_changed)
-		_on_corpse_changed.call_deferred()
+	if kind in LOOSE_KINDS:
+		inventory.changed.connect(_on_loose_changed)
+		_on_loose_changed.call_deferred()
 
 
 func _roll_loot() -> void:
@@ -57,11 +60,10 @@ func interact(player: Player) -> void:
 	Events.container_opened.emit(self, player)
 
 
-## Un cadavre vidé disparaît.
-func _on_corpse_changed() -> void:
-	if inventory.is_empty():
+## Un cadavre ou un butin vidé disparaît.
+func _on_loose_changed() -> void:
+	if inventory.is_empty() and not is_queued_for_deletion():
 		WorldState.forget_container(object_id)
-		WorldState.corpses.erase(object_id)
 		queue_free()
 
 
@@ -69,7 +71,7 @@ func _draw() -> void:
 	var info: Dictionary = KINDS[kind]
 	var color: Color = info["color"]
 	var height: float = info["height"]
-	var scale := 0.9 if kind == "car" else 0.55
+	var scale := 0.9 if kind == "car" else (0.4 if kind == "bag" else 0.55)
 	var hw := Iso.TILE_W * 0.5 * scale
 	var hh := Iso.TILE_H * 0.5 * scale
 	var up := Vector2(0, -height)

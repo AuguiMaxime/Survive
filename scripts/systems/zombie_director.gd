@@ -30,11 +30,41 @@ func _process(delta: float) -> void:
 		return
 	_timer = 1.5
 	var zombies := get_tree().get_nodes_in_group("zombies")
-	for z: Node2D in zombies:
-		if z.global_position.distance_to(player.global_position) > DESPAWN_DISTANCE:
+	for z: Zombie in zombies:
+		if z.global_position.distance_to(player.global_position) > DESPAWN_DISTANCE and not z.is_boss():
 			z.queue_free()
 	if zombies.size() < target_count():
-		spawn_around(player.global_position)
+		spawn_around(player.global_position, pick_type())
+
+
+## Type de zombie selon la qualité de la zone et l'heure : les bonnes zones
+## sont gardées par des coureurs, des colosses et parfois un boss.
+func pick_type() -> String:
+	var quality := chunks.gen.zone_quality(Iso.world_to_tilei(player.global_position))
+	if quality > 0.6 and not _boss_alive() and randf() < 0.02:
+		Events.toast.emit("Un grondement... un Mastodonte rôde par ici.")
+		return "boss"
+	var weights := {
+		"walker": 100.0,
+		"runner": 10.0 + 50.0 * quality + (20.0 if GameTime.is_night() else 0.0),
+		"tank": maxf(0.0, 60.0 * quality - 15.0),
+	}
+	var total := 0.0
+	for w: float in weights.values():
+		total += w
+	var roll := randf() * total
+	for id: String in weights:
+		roll -= weights[id]
+		if roll <= 0.0:
+			return id
+	return "walker"
+
+
+func _boss_alive() -> bool:
+	for z: Zombie in get_tree().get_nodes_in_group("zombies"):
+		if z.is_boss():
+			return true
+	return false
 
 
 func target_count() -> int:
@@ -43,13 +73,13 @@ func target_count() -> int:
 	return base + int(quality * 6.0)
 
 
-func spawn_around(center: Vector2) -> Zombie:
+func spawn_around(center: Vector2, zombie_type := "walker", angle := -1.0) -> Zombie:
 	for attempt in 8:
-		var angle := randf() * TAU
+		var a := randf() * TAU if angle < 0.0 else angle + randf_range(-0.4, 0.4)
 		var dist := randf_range(SPAWN_MIN, SPAWN_MAX)
-		var pos := center + Vector2(cos(angle), sin(angle) * 0.6) * dist
+		var pos := center + Vector2(cos(a), sin(a) * 0.6) * dist
 		if chunks.is_walkable(pos) and not chunks.is_indoors(pos):
-			return spawn_at(pos)
+			return spawn_at(pos, zombie_type)
 	return null
 
 

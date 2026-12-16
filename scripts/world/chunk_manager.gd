@@ -78,6 +78,19 @@ func get_chunk_at_tile(t: Vector2i) -> Chunk:
 	return _chunks.get(Iso.tile_to_chunk(t))
 
 
+## Pose une construction : enregistrée dans WorldState puis affichée.
+func place_structure(type: String, tile: Vector2i) -> Structure:
+	var entry := WorldState.add_structure(type, tile, Structure.max_hp(type))
+	var chunk := get_chunk_at_tile(tile)
+	return chunk.add_structure_node(entry) if chunk != null else null
+
+
+## Une case où l'on peut construire : chargée, libre, hors des murs générés.
+func can_build_at(tile: Vector2i) -> bool:
+	var chunk := get_chunk_at_tile(tile)
+	return chunk != null and chunk.is_walkable_tile(tile)
+
+
 func loaded_count() -> int:
 	return _chunks.size()
 

@@ -21,6 +21,8 @@ var controller: PlayerController
 var director: ZombieDirector
 var hud: Hud
 var day_night: CanvasModulate
+var build: BuildController
+var events_director: EventDirector
 
 var _touch_starts := {}
 var _camera: Camera2D
@@ -73,13 +75,27 @@ func _ready() -> void:
 	add_child(hud)
 	hud.setup(player)
 
+	build = BuildController.new()
+	build.name = "BuildController"
+	add_child(build)
+	build.setup(player, chunks)
+	hud.set_build_controller(build)
+
+	events_director = EventDirector.new()
+	events_director.name = "EventDirector"
+	add_child(events_director)
+	events_director.setup(self)
+
 	controller = PlayerController.new()
 	controller.name = "PlayerController"
 	controller.setup(player, hud.joystick)
 	add_child(controller)
 
-	for id: String in WorldState.corpses:
-		_spawn_corpse(id, WorldState.corpses[id])
+	for id: String in WorldState.loose_containers:
+		var entry: Dictionary = WorldState.loose_containers[id]
+		_spawn_loose_container(id, entry["kind"], entry["pos"])
+	Events.loot_dropped.connect(func(pos: Vector2, items: Array) -> void:
+		spawn_loot("bag", pos, items))
 
 	player.died.connect(_on_player_died)
 	# Le réveil est un bon moment pour sauvegarder.
@@ -149,6 +165,9 @@ func screen_to_world(screen_pos: Vector2) -> Vector2:
 func on_world_tap(screen_pos: Vector2) -> void:
 	if player.is_dead or player.is_sleeping:
 		return
+	if build.is_active():
+		build.set_target_world(screen_to_world(screen_pos))
+		return
 	var target := find_interactable_near(screen_to_world(screen_pos))
 	if target != null:
 		player.set_interact_target(target)
@@ -172,10 +191,7 @@ func find_interactable_near(world_pos: Vector2) -> Node2D:
 
 func _on_player_died() -> void:
 	var items := player.inventory.take_all()
-	if not items.is_empty():
-		var id := "corpse_%d_%d" % [Time.get_unix_time_from_system(), Time.get_ticks_usec()]
-		WorldState.corpses[id] = player.global_position
-		_spawn_corpse(id, player.global_position, items)
+	spawn_loot("corpse", player.global_position, items)
 	await get_tree().create_timer(RESPAWN_DELAY).timeout
 	respawn_player()
 
@@ -189,11 +205,19 @@ func respawn_player() -> void:
 	_camera.reset_smoothing()
 
 
-## Cadavre fouillable. Son contenu vit dans WorldState (sauvegardé avec le monde).
-func _spawn_corpse(id: String, pos: Vector2, items: Array = []) -> void:
-	var corpse := LootContainer.new()
-	corpse.kind = "corpse"
-	corpse.object_id = id
-	corpse.preset_items = items
-	corpse.position = pos
-	entities.add_child(corpse)
+## Cadavre ou sac de butin au sol. Son contenu vit dans WorldState (sauvegardé).
+func spawn_loot(kind: String, pos: Vector2, items: Array) -> void:
+	if items.is_empty():
+		return
+	var id := WorldState.new_id(kind)
+	WorldState.loose_containers[id] = {"kind": kind, "pos": pos}
+	_spawn_loose_container(id, kind, pos, items)
+
+
+func _spawn_loose_container(id: String, kind: String, pos: Vector2, items: Array = []) -> void:
+	var box := LootContainer.new()
+	box.kind = kind
+	box.object_id = id
+	box.preset_items = items
+	box.position = pos
+	entities.add_child(box)

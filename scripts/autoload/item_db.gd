@@ -31,6 +31,36 @@ const ITEMS := {
 		"name": "Ferraille", "kind": "material", "stack": 20,
 		"color": Color(0.55, 0.58, 0.62),
 	},
+	"cloth": {
+		"name": "Tissu", "kind": "material", "stack": 20,
+		"color": Color(0.80, 0.75, 0.65),
+	},
+	"ammo_9mm": {
+		"name": "Balles 9mm", "kind": "ammo", "stack": 30,
+		"color": Color(0.85, 0.70, 0.30),
+	},
+	"shells": {
+		"name": "Cartouches", "kind": "ammo", "stack": 20,
+		"color": Color(0.75, 0.25, 0.20),
+	},
+	"spear": {
+		"name": "Lance", "kind": "weapon", "stack": 1, "color": Color(0.60, 0.45, 0.28),
+		"damage": 14.0, "range": 88.0, "cooldown": 0.55, "durability": 30,
+	},
+	"axe": {
+		"name": "Hache", "kind": "weapon", "stack": 1, "color": Color(0.55, 0.60, 0.65),
+		"damage": 22.0, "range": 70.0, "cooldown": 0.65, "durability": 70, "chop": 2,
+	},
+	"pistol": {
+		"name": "Pistolet", "kind": "weapon", "stack": 1, "color": Color(0.30, 0.30, 0.33),
+		"damage": 24.0, "range": 380.0, "cooldown": 0.45, "durability": 150,
+		"ammo": "ammo_9mm", "noise": 650.0,
+	},
+	"shotgun": {
+		"name": "Fusil à pompe", "kind": "weapon", "stack": 1, "color": Color(0.40, 0.28, 0.20),
+		"damage": 55.0, "range": 230.0, "cooldown": 1.0, "durability": 90,
+		"ammo": "shells", "noise": 900.0, "spread": 3,
+	},
 	"knife": {
 		"name": "Couteau", "kind": "weapon", "stack": 1, "color": Color(0.75, 0.78, 0.82),
 		"damage": 16.0, "range": 64.0, "cooldown": 0.40, "durability": 60,
@@ -46,11 +76,18 @@ const FISTS := {"name": "Poings", "damage": 7.0, "range": 58.0, "cooldown": 0.50
 
 ## Tables pondérées [id, poids]. Plus la zone est dangereuse, meilleur est le loot.
 const LOOT_TABLES := {
-	"poor": [["chips", 30], ["water", 20], ["soda", 12], ["canned_food", 8], ["bandage", 6], ["scrap", 10], ["knife", 2]],
-	"medium": [["chips", 15], ["water", 20], ["soda", 10], ["canned_food", 18], ["bandage", 12], ["scrap", 12], ["knife", 6], ["bat", 4]],
-	"rich": [["water", 18], ["canned_food", 22], ["bandage", 18], ["scrap", 10], ["knife", 8], ["bat", 10]],
+	"poor": [["chips", 30], ["water", 20], ["soda", 12], ["canned_food", 8], ["bandage", 6], ["scrap", 12], ["cloth", 12], ["knife", 2]],
+	"medium": [["chips", 15], ["water", 20], ["soda", 10], ["canned_food", 18], ["bandage", 12], ["scrap", 14], ["cloth", 10], ["knife", 6], ["bat", 4], ["ammo_9mm", 5], ["pistol", 1]],
+	"rich": [["water", 18], ["canned_food", 22], ["bandage", 18], ["scrap", 12], ["cloth", 8], ["knife", 6], ["bat", 8], ["ammo_9mm", 12], ["shells", 8], ["pistol", 4], ["shotgun", 2]],
 	"fridge": [["water", 30], ["soda", 25], ["canned_food", 20], ["chips", 10]],
+	## Butin sur les zombies et les pillards.
+	"zombie": [["cloth", 30], ["scrap", 20], ["chips", 10], ["bandage", 8], ["ammo_9mm", 6]],
+	"bandit": [["ammo_9mm", 30], ["shells", 10], ["bandage", 15], ["canned_food", 15], ["water", 15], ["pistol", 6], ["shotgun", 2]],
+	"boss": [["ammo_9mm", 20], ["shells", 15], ["bandage", 15], ["shotgun", 8], ["pistol", 8], ["canned_food", 10]],
 }
+
+## Quantité tirée d'un coup pour les objets qui vont par paquets.
+const PACK_SIZE := {"ammo_9mm": 8, "shells": 4, "scrap": 2, "cloth": 2}
 
 
 func get_item(id: String) -> Dictionary:
@@ -59,8 +96,8 @@ func get_item(id: String) -> Dictionary:
 
 func roll_loot(quality: float, rng: RandomNumberGenerator, container_kind: String) -> Array:
 	var table_name := "poor"
-	if container_kind == "fridge":
-		table_name = "fridge"
+	if LOOT_TABLES.has(container_kind):
+		table_name = container_kind
 	elif quality >= 0.7:
 		table_name = "rich"
 	elif quality >= 0.35:
@@ -69,7 +106,8 @@ func roll_loot(quality: float, rng: RandomNumberGenerator, container_kind: Strin
 	var count := rng.randi_range(0, 2) + int(quality * 3.0)
 	var result: Array = []
 	for i in count:
-		result.append({"id": _pick_weighted(table, rng), "count": 1})
+		var id := _pick_weighted(table, rng)
+		result.append({"id": id, "count": PACK_SIZE.get(id, 1)})
 	return result
 
 

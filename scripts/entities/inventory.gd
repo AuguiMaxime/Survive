@@ -69,6 +69,24 @@ func count_of(id: String) -> int:
 	return total
 
 
+## Retire `count` objets d'un type, où qu'ils soient. Faux s'il n'y en a pas assez.
+func remove_item(id: String, count: int) -> bool:
+	if count_of(id) < count:
+		return false
+	for i in range(slots.size() - 1, -1, -1):
+		if count <= 0:
+			break
+		var slot: Variant = slots[i]
+		if slot != null and slot["id"] == id:
+			var taken := mini(count, int(slot["count"]))
+			slot["count"] = int(slot["count"]) - taken
+			count -= taken
+			if int(slot["count"]) <= 0:
+				slots[i] = null
+	changed.emit()
+	return true
+
+
 ## Déplace le contenu d'une case vers un autre inventaire. Faux si rien n'a bougé.
 func move_slot_to(index: int, other: Inventory) -> bool:
 	var slot: Variant = get_slot(index)

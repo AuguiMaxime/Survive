@@ -1,27 +1,46 @@
 class_name Zombie
 extends CharacterBody2D
-## Zombie de base : erre, repère le joueur, le poursuit et le frappe.
-## Les types sont décrits dans TYPES ; en ajouter un (coureur, tank, boss)
-## ne demande qu'une nouvelle entrée.
+## Zombies : errent, repèrent les vivants (joueur, survivants), les poursuivent,
+## cassent les constructions qui les bloquent et viennent voir les bruits.
+## Les types sont décrits dans TYPES : ajouter un type = ajouter une entrée.
 
 const TYPES := {
 	"walker": {
 		"name": "Rôdeur", "hp": 40.0, "speed": 45.0, "night_speed": 68.0,
-		"damage": 8.0, "attack_cooldown": 1.1, "detect": 300.0,
-		"color": Color(0.42, 0.55, 0.35), "xp": 10,
+		"damage": 8.0, "attack_cooldown": 1.1, "detect": 300.0, "scale": 1.0,
+		"color": Color(0.42, 0.55, 0.35), "xp": 10, "drop_chance": 0.12, "struct_damage": 1.0,
+	},
+	"runner": {
+		"name": "Coureur", "hp": 25.0, "speed": 95.0, "night_speed": 125.0,
+		"damage": 6.0, "attack_cooldown": 0.8, "detect": 380.0, "scale": 0.9,
+		"color": Color(0.68, 0.62, 0.48), "xp": 15, "drop_chance": 0.15, "struct_damage": 0.6,
+	},
+	"tank": {
+		"name": "Colosse", "hp": 170.0, "speed": 32.0, "night_speed": 44.0,
+		"damage": 18.0, "attack_cooldown": 1.6, "detect": 260.0, "scale": 1.35,
+		"color": Color(0.33, 0.45, 0.30), "xp": 40, "drop_chance": 0.45, "struct_damage": 2.5,
+		"heavy": true,
+	},
+	"boss": {
+		"name": "Mastodonte", "hp": 700.0, "speed": 40.0, "night_speed": 58.0,
+		"damage": 28.0, "attack_cooldown": 1.4, "detect": 460.0, "scale": 1.9,
+		"color": Color(0.48, 0.30, 0.48), "xp": 250, "drop_chance": 1.0, "struct_damage": 4.0,
+		"heavy": true, "boss": true, "loot": "boss",
 	},
 }
 
-enum State { WANDER, CHASE }
+enum State { WANDER, CHASE, INVESTIGATE }
 
 var type_id := "walker"
 var data: Dictionary = TYPES["walker"]
 var hp := 40.0
 var state := State.WANDER
-var target: Player = null
+## Cible vivante (Player ou Survivor).
+var target: Node2D = null
 
 var _wander_dir := Vector2.ZERO
 var _wander_timer := 0.0
+var _investigate := Vector2.ZERO
 var _attack_cd := 0.0
 var _hit_flash := 0.0
 var _knockback := Vector2.ZERO
@@ -37,6 +56,10 @@ func setup(zombie_type: String) -> void:
 	hp = data["hp"]
 
 
+func is_boss() -> bool:
+	return data.get("boss", false)
+
+
 func _ready() -> void:
 	add_to_group("zombies")
 	add_to_group("damageable")
@@ -45,10 +68,16 @@ func _ready() -> void:
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	var shape := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
-	circle.radius = 10.0
+	circle.radius = 10.0 * float(data["scale"])
 	shape.shape = circle
 	add_child(shape)
 	_anim = randf() * TAU
+	Events.noise.connect(_on_noise)
+
+
+## Force la poursuite (hordes).
+func hunt(who: Node2D) -> void:
+	target = who
 
 
 func _physics_process(delta: float) -> void:
@@ -59,28 +88,36 @@ func _physics_process(delta: float) -> void:
 
 	var speed: float = data["night_speed"] if GameTime.is_night() else data["speed"]
 	var dir := Vector2.ZERO
+	var reach := 26.0 * float(data["scale"])
 	if target != null:
 		state = State.CHASE
 		var to := target.global_position - global_position
-		if to.length() < 26.0:
+		if to.length() < reach:
 			if _attack_cd <= 0.0:
 				_attack_cd = data["attack_cooldown"]
-				target.take_damage(data["damage"])
+				target.call("take_damage", float(data["damage"]))
 		else:
 			dir = to.normalized()
-			if _sidestep_time > 0.0:
-				dir = (dir + _sidestep).normalized()
+	elif state == State.INVESTIGATE:
+		var to := _investigate - global_position
+		if to.length() < 30.0:
+			state = State.WANDER
+		else:
+			dir = to.normalized()
 	else:
 		state = State.WANDER
 		dir = _wander(delta)
 		speed *= 0.5
+	if dir != Vector2.ZERO and _sidestep_time > 0.0:
+		dir = (dir + _sidestep).normalized()
 
 	velocity = Vector2(dir.x, dir.y * Player.ISO_Y) * speed + _knockback
 	_knockback = _knockback.move_toward(Vector2.ZERO, 900.0 * delta)
 	var before := global_position
 	move_and_slide()
 	if dir != Vector2.ZERO:
-		_anim += delta * 6.0
+		_anim += delta * 6.0 * speed / 50.0
+	_attack_blocking_structure()
 	_check_stuck(before, dir, speed, delta)
 	queue_redraw()
 
@@ -88,14 +125,23 @@ func _physics_process(delta: float) -> void:
 func _update_target() -> void:
 	var detect: float = data["detect"] * (1.3 if GameTime.is_night() else 1.0)
 	if target != null:
-		if not is_instance_valid(target) or target.is_dead \
-				or global_position.distance_to(target.global_position) > detect * 2.0:
+		if not is_instance_valid(target) or target.get("is_dead") \
+				or global_position.distance_to(target.global_position) > detect * 2.5:
 			target = null
 	if target == null:
-		for p: Player in get_tree().get_nodes_in_group("players"):
-			if not p.is_dead and global_position.distance_to(p.global_position) < detect:
-				target = p
-				break
+		var best_dist := detect
+		for group in ["players", "survivors"]:
+			for living: Node2D in get_tree().get_nodes_in_group(group):
+				var d := global_position.distance_to(living.global_position)
+				if not living.get("is_dead") and d < best_dist:
+					best_dist = d
+					target = living
+
+
+func _on_noise(pos: Vector2, radius: float) -> void:
+	if target == null and global_position.distance_to(pos) < radius:
+		_investigate = pos
+		state = State.INVESTIGATE
 
 
 func _wander(delta: float) -> Vector2:
@@ -106,9 +152,21 @@ func _wander(delta: float) -> Vector2:
 	return _wander_dir
 
 
-## Pas encore de pathfinding : si on bute contre un mur, on contourne sur le côté.
+## Une construction nous bloque : on tape dessus.
+func _attack_blocking_structure() -> void:
+	if _attack_cd > 0.0 or state == State.WANDER:
+		return
+	for i in get_slide_collision_count():
+		var other := get_slide_collision(i).get_collider()
+		if other is Structure and other.is_blocking():
+			_attack_cd = data["attack_cooldown"]
+			other.take_structure_damage(float(data["damage"]) * float(data["struct_damage"]), self)
+			return
+
+
+## Pas encore de pathfinding : si on bute contre un obstacle, on contourne sur le côté.
 func _check_stuck(before: Vector2, dir: Vector2, speed: float, delta: float) -> void:
-	if target == null or dir == Vector2.ZERO:
+	if state == State.WANDER or dir == Vector2.ZERO:
 		_stuck_time = 0.0
 		return
 	if global_position.distance_to(before) < speed * delta * 0.25:
@@ -122,36 +180,61 @@ func _check_stuck(before: Vector2, dir: Vector2, speed: float, delta: float) -> 
 
 
 func take_hit(damage: float, attacker: Node2D) -> void:
+	if hp <= 0.0:
+		return
 	hp -= damage
 	_hit_flash = 0.15
-	_knockback = (global_position - attacker.global_position).normalized() * 220.0
-	if attacker is Player:
+	var push := 80.0 if data.get("heavy", false) else 220.0
+	_knockback = (global_position - attacker.global_position).normalized() * push
+	if attacker is Player or attacker.is_in_group("survivors"):
 		target = attacker
 	if hp <= 0.0:
+		_die(attacker)
+
+
+func _die(attacker: Node2D) -> void:
+	if attacker is Player or attacker is Structure:
 		Progression.add_xp(int(data["xp"]))
-		queue_free()
+	if is_boss():
+		Events.toast.emit("Le %s est tombé !" % data["name"])
+	if randf() < float(data["drop_chance"]):
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		var items := ItemDB.roll_loot(0.8 if is_boss() else 0.2, rng, data.get("loot", "zombie"))
+		if not items.is_empty():
+			Events.loot_dropped.emit(global_position, items)
+	queue_free()
 
 
 func _draw() -> void:
+	var s: float = data["scale"]
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 13.0, Color(0, 0, 0, 0.35))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_circle(Vector2.ZERO, 13.0 * s, Color(0, 0, 0, 0.35))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(s, s))
 	var skin: Color = data["color"]
 	var clothes := Color(0.35, 0.28, 0.25)
+	if type_id == "boss":
+		clothes = Color(0.25, 0.18, 0.22)
 	if _hit_flash > 0.0:
 		skin = Color(1, 1, 1)
 		clothes = Color(1, 1, 1)
 	var sway := sin(_anim) * 2.0
+	var width := 22.0 if data.get("heavy", false) else 18.0
 	draw_rect(Rect2(-7, -12, 5, 12 + sway), Color(0.2, 0.18, 0.16))
 	draw_rect(Rect2(2, -12, 5, 12 - sway), Color(0.2, 0.18, 0.16))
-	draw_rect(Rect2(-9, -33, 18, 22), clothes)
+	draw_rect(Rect2(-width * 0.5, -33, width, 22), clothes)
 	draw_circle(Vector2(sway * 0.5, -41), 8.0, skin)
-	# Bras tendus vers la cible
 	var arm_dir := Vector2(0, 1)
-	if target != null:
+	if target != null and is_instance_valid(target):
 		arm_dir = (target.global_position - global_position).normalized()
 	draw_line(Vector2(-6, -28), Vector2(-6, -28) + arm_dir * 16.0, skin, 4.0)
 	draw_line(Vector2(6, -28), Vector2(6, -28) + arm_dir * 16.0, skin, 4.0)
-	if state == State.CHASE:
+	if state != State.WANDER:
 		draw_circle(Vector2(-3, -43), 1.6, Color(0.9, 0.1, 0.1))
 		draw_circle(Vector2(3, -43), 1.6, Color(0.9, 0.1, 0.1))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if is_boss() or data.get("heavy", false):
+		var ratio := hp / float(data["hp"])
+		var y := -60.0 * s - 10.0
+		draw_rect(Rect2(-24, y, 48, 5), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(-24, y, 48 * ratio, 5), Color(0.8, 0.15, 0.6) if is_boss() else Color(0.8, 0.3, 0.2))

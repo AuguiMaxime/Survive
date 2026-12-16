@@ -1,7 +1,7 @@
 extends Node
 ## État persistant du monde : ce qui a changé par rapport à la génération.
 ## Les chunks se régénèrent à l'identique depuis la graine, puis on applique
-## ces différences. C'est la base des futures sauvegardes et du multijoueur
+## ces différences. C'est la base des sauvegardes et du futur multijoueur
 ## (l'hôte n'aura qu'à synchroniser ces données).
 
 var world_seed := 1337
@@ -11,8 +11,14 @@ var removed_objects := {}
 var containers := {}
 ## id de lit -> position monde (points de réapparition)
 var beds := {}
-## id de cadavre -> position monde (les cadavres ne sont pas dans les chunks)
-var corpses := {}
+## Conteneurs posés hors génération (cadavre du joueur, butin de zombie) :
+## id -> {"kind": String, "pos": Vector2}
+var loose_containers := {}
+## Constructions du joueur, rangées par chunk pour ne charger que les proches :
+## clé de chunk "x,y" -> {id -> {"type", "tile": Vector2i, "hp", "data": {}}}
+var structures := {}
+
+var _next_id := 0
 
 
 ## Nouveau monde vide. Graine négative = graine aléatoire.
@@ -21,54 +27,14 @@ func reset(seed_value: int = -1) -> void:
 	removed_objects.clear()
 	containers.clear()
 	beds.clear()
-	corpses.clear()
+	loose_containers.clear()
+	structures.clear()
+	_next_id = 0
 
 
-func to_data() -> Dictionary:
-	var container_data := {}
-	for id: String in containers:
-		container_data[id] = (containers[id] as Inventory).to_data()
-	var bed_data := {}
-	for id: String in beds:
-		bed_data[id] = _vec_to_data(beds[id])
-	var corpse_data := {}
-	for id: String in corpses:
-		corpse_data[id] = _vec_to_data(corpses[id])
-	return {
-		"seed": world_seed,
-		"removed": removed_objects.keys(),
-		"containers": container_data,
-		"beds": bed_data,
-		"corpses": corpse_data,
-	}
-
-
-func from_data(data: Dictionary) -> void:
-	reset(int(data.get("seed", 1337)))
-	for id: Variant in data.get("removed", []):
-		removed_objects[str(id)] = true
-	var container_data: Dictionary = data.get("containers", {})
-	for id: String in container_data:
-		var slots: Array = container_data[id]
-		var inv := Inventory.new(slots.size())
-		inv.from_data(slots)
-		containers[id] = inv
-	var bed_data: Dictionary = data.get("beds", {})
-	for id: String in bed_data:
-		beds[id] = data_to_vec(bed_data[id])
-	var corpse_data: Dictionary = data.get("corpses", {})
-	for id: String in corpse_data:
-		corpses[id] = data_to_vec(corpse_data[id])
-
-
-func _vec_to_data(v: Vector2) -> Array:
-	return [v.x, v.y]
-
-
-static func data_to_vec(value: Variant) -> Vector2:
-	if value is Array and value.size() >= 2:
-		return Vector2(float(value[0]), float(value[1]))
-	return Vector2.ZERO
+func new_id(prefix: String) -> String:
+	_next_id += 1
+	return "%s_%d_%d" % [prefix, int(Time.get_unix_time_from_system()), _next_id]
 
 
 func is_removed(id: String) -> bool:
@@ -89,10 +55,15 @@ func store_container(id: String, inventory: Inventory) -> void:
 
 func forget_container(id: String) -> void:
 	containers.erase(id)
+	loose_containers.erase(id)
 
 
 func register_bed(id: String, pos: Vector2) -> void:
 	beds[id] = pos
+
+
+func unregister_bed(id: String) -> void:
+	beds.erase(id)
 
 
 ## Position du lit le plus proche, ou null s'il n'y en a aucun.
@@ -105,3 +76,114 @@ func nearest_bed(from: Vector2) -> Variant:
 			best_dist = d
 			best = pos
 	return best
+
+
+# --- Constructions -------------------------------------------------------------
+
+static func chunk_key(chunk: Vector2i) -> String:
+	return "%d,%d" % [chunk.x, chunk.y]
+
+
+func add_structure(type: String, tile: Vector2i, hp: float) -> Dictionary:
+	var key := chunk_key(Iso.tile_to_chunk(tile))
+	if not structures.has(key):
+		structures[key] = {}
+	var entry := {"id": new_id("s"), "type": type, "tile": tile, "hp": hp, "data": {}}
+	structures[key][entry["id"]] = entry
+	return entry
+
+
+func remove_structure(id: String, tile: Vector2i) -> void:
+	var key := chunk_key(Iso.tile_to_chunk(tile))
+	if structures.has(key):
+		structures[key].erase(id)
+		if structures[key].is_empty():
+			structures.erase(key)
+	beds.erase(id)
+
+
+func structures_in_chunk(chunk: Vector2i) -> Array:
+	return structures.get(chunk_key(chunk), {}).values()
+
+
+func structure_at(tile: Vector2i) -> Dictionary:
+	for entry: Dictionary in structures_in_chunk(Iso.tile_to_chunk(tile)):
+		if entry["tile"] == tile:
+			return entry
+	return {}
+
+
+# --- Sauvegarde ----------------------------------------------------------------
+
+func to_data() -> Dictionary:
+	var container_data := {}
+	for id: String in containers:
+		container_data[id] = (containers[id] as Inventory).to_data()
+	var bed_data := {}
+	for id: String in beds:
+		bed_data[id] = _vec_to_data(beds[id])
+	var loose_data := {}
+	for id: String in loose_containers:
+		var entry: Dictionary = loose_containers[id]
+		loose_data[id] = {"kind": entry["kind"], "pos": _vec_to_data(entry["pos"])}
+	var structure_data: Array = []
+	for key: String in structures:
+		for entry: Dictionary in structures[key].values():
+			var tile: Vector2i = entry["tile"]
+			structure_data.append({
+				"id": entry["id"], "type": entry["type"], "tile": [tile.x, tile.y],
+				"hp": entry["hp"], "data": entry["data"],
+			})
+	return {
+		"seed": world_seed,
+		"next_id": _next_id,
+		"removed": removed_objects.keys(),
+		"containers": container_data,
+		"beds": bed_data,
+		"loose_containers": loose_data,
+		"structures": structure_data,
+	}
+
+
+func from_data(data: Dictionary) -> void:
+	reset(int(data.get("seed", 1337)))
+	_next_id = int(data.get("next_id", 0))
+	for id: Variant in data.get("removed", []):
+		removed_objects[str(id)] = true
+	var container_data: Dictionary = data.get("containers", {})
+	for id: String in container_data:
+		var slots: Array = container_data[id]
+		var inv := Inventory.new(slots.size())
+		inv.from_data(slots)
+		containers[id] = inv
+	var bed_data: Dictionary = data.get("beds", {})
+	for id: String in bed_data:
+		beds[id] = data_to_vec(bed_data[id])
+	# Version 1 : seuls les cadavres existaient.
+	var old_corpses: Dictionary = data.get("corpses", {})
+	for id: String in old_corpses:
+		loose_containers[id] = {"kind": "corpse", "pos": data_to_vec(old_corpses[id])}
+	var loose_data: Dictionary = data.get("loose_containers", {})
+	for id: String in loose_data:
+		var entry: Dictionary = loose_data[id]
+		loose_containers[id] = {"kind": str(entry.get("kind", "corpse")), "pos": data_to_vec(entry.get("pos"))}
+	for entry: Dictionary in data.get("structures", []):
+		var t: Array = entry.get("tile", [0, 0])
+		var tile := Vector2i(int(t[0]), int(t[1]))
+		var key := chunk_key(Iso.tile_to_chunk(tile))
+		if not structures.has(key):
+			structures[key] = {}
+		structures[key][str(entry["id"])] = {
+			"id": str(entry["id"]), "type": str(entry["type"]), "tile": tile,
+			"hp": float(entry.get("hp", 1.0)), "data": entry.get("data", {}),
+		}
+
+
+func _vec_to_data(v: Vector2) -> Array:
+	return [v.x, v.y]
+
+
+static func data_to_vec(value: Variant) -> Vector2:
+	if value is Array and value.size() >= 2:
+		return Vector2(float(value[0]), float(value[1]))
+	return Vector2.ZERO

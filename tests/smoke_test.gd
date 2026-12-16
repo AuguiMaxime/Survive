@@ -152,6 +152,8 @@ func _run() -> void:
 	await frames(5)
 	check(get_tree().get_nodes_in_group("zombies").size() >= 1, "le directeur fait apparaître des zombies")
 
+	await _content_tests(player)
+
 	print("Pause")
 	main.hud.toggle_pause_menu()
 	check(get_tree().paused, "le menu pause met le jeu en pause")
@@ -165,7 +167,9 @@ func _run() -> void:
 	GameTime.day = 3
 	var saved_pos := player.global_position
 	var removed_count := WorldState.removed_objects.size()
-	var corpse_count := WorldState.corpses.size()
+	var structure_count := _count_structures()
+	var unlocked_count := Progression.unlocked.size()
+	var corpse_count := WorldState.loose_containers.size()
 	check(SaveManager.save_game(), "sauvegarde écrite")
 	check(SaveManager.has_save(), "fichier de sauvegarde présent")
 	check(SaveManager.save_summary().get("day") == 3, "résumé pour le menu (jour 3)")
@@ -182,13 +186,18 @@ func _run() -> void:
 	check(GameTime.day == 3, "jour restauré")
 	check(player.global_position.distance_to(saved_pos) < 1.0, "position du joueur restaurée")
 	check(absf(player.stats.hunger - 42.0) < 0.5, "jauges restaurées")
-	check(player.inventory.count_of("bat") == 1 and player.inventory.count_of("wood") == 0, "inventaire restauré")
+	check(player.inventory.count_of("bat") == 1 and player.inventory.count_of("axe") == 1, "inventaire restauré")
 	check(WorldState.removed_objects.size() == removed_count, "arbres coupés restaurés")
-	var corpses := 0
+	check(_count_structures() == structure_count and structure_count > 0, "constructions restaurées (%d)" % structure_count)
+	check(Progression.unlocked.size() == unlocked_count and unlocked_count > 0, "plans débloqués restaurés")
+	await frames(5)
+	var structure_nodes := get_tree().get_nodes_in_group("structures").size()
+	check(structure_nodes > 0, "constructions réaffichées après chargement")
+	var loose := 0
 	for node in get_tree().get_nodes_in_group("interactable"):
-		if node is LootContainer and node.kind == "corpse":
-			corpses += 1
-	check(corpse_count == 1 and corpses == 1, "cadavre restauré avec le monde")
+		if node is LootContainer and node.kind in LootContainer.LOOSE_KINDS:
+			loose += 1
+	check(corpse_count >= 1 and loose == corpse_count, "cadavre et butins restaurés avec le monde (%d)" % loose)
 	SaveManager.delete_save()
 
 
@@ -198,3 +207,172 @@ func _find_slot(player: Player, id: String) -> int:
 		if s != null and s["id"] == id:
 			return i
 	return -1
+
+
+func _count_structures() -> int:
+	var n := 0
+	for key: String in WorldState.structures:
+		n += WorldState.structures[key].size()
+	return n
+
+
+## Case libre la plus proche du joueur (hors de sa propre case).
+func _free_tile(player: Player, taken: Array) -> Vector2i:
+	var origin := Iso.world_to_tilei(player.global_position)
+	for r in range(1, 5):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var t := origin + Vector2i(dx, dy)
+				if t != origin and not taken.has(t) and main.chunks.can_build_at(t):
+					return t
+	return origin
+
+
+func _build(player: Player, id: String, taken: Array) -> Structure:
+	main.build.start(id)
+	var tile := _free_tile(player, taken)
+	taken.append(tile)
+	main.build.set_target_world(Iso.tile_center(tile))
+	var ok: bool = main.build.confirm()
+	if not ok:
+		print("    construction %s impossible en %s : %s" % [id, tile, Recipes.blocker(player, id)])
+	main.build.cancel()
+	await frames(1)
+	if not ok:
+		return null
+	for node in get_tree().get_nodes_in_group("structures"):
+		if node.entry["tile"] == tile:
+			return node
+	return null
+
+
+func _content_tests(player: Player) -> void:
+	GameTime.minutes = 12.0 * 60.0
+	for z in get_tree().get_nodes_in_group("zombies"):
+		z.queue_free()
+	await frames(2)
+
+	print("Craft et déblocages")
+	check(Progression.is_unlocked("spear") and not Progression.is_unlocked("axe"), "plans de départ connus, avancés verrouillés")
+	player.inventory.add_item("wood", 20)
+	player.inventory.add_item("wood", 20)
+	player.inventory.add_item("cloth", 6)
+	player.inventory.add_item("scrap", 20)
+	player.inventory.add_item("scrap", 20)
+	var wood_before := player.inventory.count_of("wood")
+	main.hud.craft_panel._on_action("spear")
+	check(player.inventory.count_of("spear") == 1 and player.inventory.count_of("wood") == wood_before - 4, "lance fabriquée, bois dépensé")
+	check(Recipes.blocker(player, "axe") != "", "hache impossible sans déblocage")
+	while Progression.level < 9:
+		Progression.add_xp(500)
+	for id in ["workbench", "axe", "wood_door", "barricade", "turret", "ammo_9mm"]:
+		Progression.unlock(id)
+	check(Progression.is_unlocked("turret") and Progression.is_unlocked("workbench"), "plans débloqués avec les points")
+
+	print("Construction")
+	var taken: Array = []
+	check(Recipes.blocker(player, "axe") == "Il faut un établi à côté", "la hache demande un établi")
+	var bench: Structure = await _build(player, "workbench", taken)
+	check(bench != null and bench.is_in_group("workbench"), "établi construit")
+	check(Recipes.blocker(player, "axe") == "", "établi à côté : hache fabricable")
+	main.hud.craft_panel._on_action("axe")
+	check(player.inventory.count_of("axe") == 1, "hache fabriquée")
+	var door: Structure = await _build(player, "wood_door", taken)
+	check(door != null and door.is_blocking(), "porte construite, fermée")
+	door.interact(player)
+	check(not door.is_blocking(), "porte ouverte d'un tap")
+	var wall: Structure = await _build(player, "wood_wall", taken)
+	check(wall != null and not main.chunks.can_build_at(wall.entry["tile"]), "mur construit, case occupée")
+	var wall_id: String = wall.entry["id"]
+	for i in 30:
+		if is_instance_valid(wall):
+			wall.take_structure_damage(10.0)
+	await frames(2)
+	check(not is_instance_valid(wall) and WorldState.structure_at(taken[2]).is_empty(), "mur détruit et retiré du monde")
+	var barricade: Structure = await _build(player, "barricade", taken)
+	var z: Zombie = main.director.spawn_at(barricade.global_position + Vector2(60, 0))
+	await frames(1)
+	barricade.take_structure_damage(5.0, z)
+	check(z.hp < 40.0, "la barricade blesse le zombie qui la frappe")
+	z.queue_free()
+	var turret: Structure = await _build(player, "turret", taken)
+	player.inventory.add_item("ammo_9mm", 20)
+	turret.interact(player)
+	check(turret.ammo() == 20 and player.inventory.count_of("ammo_9mm") == 0, "tourelle chargée")
+	z = main.director.spawn_at(turret.global_position + Vector2(150, 40), "tank")
+	await frames(90)
+	check(turret.ammo() < 20 and (not is_instance_valid(z) or z.hp < 170.0), "la tourelle tire sur les zombies")
+	if is_instance_valid(z):
+		z.queue_free()
+	turret.entry["data"]["ammo"] = 0
+	await frames(2)
+
+	print("Zombies")
+	z = main.director.spawn_at(player.global_position + Vector2(300, 0), "tank")
+	check(z.hp == 170.0 and z.data["name"] == "Colosse", "colosse")
+	z.queue_free()
+	var boss: Zombie = main.director.spawn_at(player.global_position + Vector2(300, 100), "boss")
+	await frames(1)
+	var loose_before := WorldState.loose_containers.size()
+	boss.take_hit(10000.0, player)
+	await frames(2)
+	check(WorldState.loose_containers.size() == loose_before + 1, "le boss lâche du butin")
+
+	print("Armes à feu")
+	player.inventory.add_item("pistol")
+	player.use_slot(_find_slot(player, "pistol"))
+	check(player.get_weapon()["name"] == "Pistolet", "pistolet équipé")
+	z = main.director.spawn_at(player.global_position + Vector2(220, 0))
+	var far: Zombie = main.director.spawn_at(player.global_position + Vector2(-560, 0))
+	await frames(2)
+	player.try_attack()
+	check(z.hp == 40.0, "pas de tir sans munitions")
+	player.inventory.add_item("ammo_9mm", 5)
+	player._attack_cd = 0.0
+	player.try_attack()
+	await frames(1)
+	check(player.inventory.count_of("ammo_9mm") == 4, "une balle consommée")
+	check(not is_instance_valid(z) or z.hp < 40.0, "tir à distance qui touche")
+	check(far.state != Zombie.State.WANDER, "le bruit du tir attire les zombies")
+	for node in get_tree().get_nodes_in_group("zombies"):
+		node.queue_free()
+	await frames(2)
+
+	print("Événements")
+	var horde: Array = main.events_director.start_horde(6)
+	check(horde.size() >= 4, "une horde apparaît (%d)" % horde.size())
+	var all_hunting := true
+	for hz: Zombie in horde:
+		all_hunting = all_hunting and hz.target == player
+	check(all_hunting, "la horde fonce sur le joueur")
+	for hz: Zombie in horde:
+		hz.queue_free()
+	var bandits: Array = main.events_director.spawn_bandits(2)
+	check(bandits.size() == 2 and bandits[0].is_hostile() and bandits[0].is_in_group("damageable"), "pillards hostiles")
+	loose_before = WorldState.loose_containers.size()
+	bandits[0].take_hit(1000.0, player)
+	await frames(2)
+	check(WorldState.loose_containers.size() == loose_before + 1, "un pillard tué lâche son butin")
+	bandits[1].queue_free()
+	var stranger: Survivor = main.events_director.spawn_stranger()
+	check(stranger != null and stranger.is_in_group("interactable"), "un inconnu apparaît")
+	stranger.recruit()
+	check(stranger.faction == "ally", "l'inconnu devient allié")
+	stranger.global_position = player.global_position + Vector2(200, 0)
+	z = main.director.spawn_at(player.global_position + Vector2(260, 60))
+	await frames(150)
+	check(not is_instance_valid(z) or z.hp < 40.0, "l'allié tire sur les zombies")
+	if is_instance_valid(z):
+		z.queue_free()
+	var items_before := 0
+	for i in player.inventory.size():
+		if player.inventory.get_slot(i) != null:
+			items_before += 1
+	stranger.betray()
+	var items_after := 0
+	for i in player.inventory.size():
+		if player.inventory.get_slot(i) != null:
+			items_after += 1
+	check(stranger.is_hostile() and items_after == items_before - 1, "le faux allié trahit et vole un objet")
+	stranger.queue_free()
+	await frames(2)

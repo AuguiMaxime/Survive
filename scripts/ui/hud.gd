@@ -17,6 +17,11 @@ var joystick: TouchJoystick
 var inventory_panel: InventoryPanel
 var attack_button: HudButton
 var bag_button: HudButton
+var craft_button: HudButton
+var place_button: HudButton
+var cancel_build_button: HudButton
+var craft_panel: CraftPanel
+var build: BuildController
 
 var _bars := {}
 var _clock: Label
@@ -56,8 +61,26 @@ func setup(p: Player) -> void:
 	add_child(attack_button)
 	bag_button = HudButton.new()
 	bag_button.setup(44.0, "Sac")
-	bag_button.pressed.connect(func() -> void: inventory_panel.toggle_inventory())
+	bag_button.pressed.connect(func() -> void:
+		craft_panel.hide()
+		inventory_panel.toggle_inventory())
 	add_child(bag_button)
+	craft_button = HudButton.new()
+	craft_button.setup(44.0, "Craft")
+	craft_button.pressed.connect(toggle_craft)
+	add_child(craft_button)
+	place_button = HudButton.new()
+	place_button.setup(56.0, "Poser")
+	place_button.base_color = Color(0.3, 0.9, 0.4, 0.3)
+	place_button.pressed.connect(func() -> void: build.confirm())
+	add_child(place_button)
+	cancel_build_button = HudButton.new()
+	cancel_build_button.setup(40.0, "Annuler")
+	cancel_build_button.base_color = Color(0.9, 0.3, 0.3, 0.3)
+	cancel_build_button.pressed.connect(func() -> void: build.cancel())
+	add_child(cancel_build_button)
+	place_button.hide()
+	cancel_build_button.hide()
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -66,6 +89,10 @@ func setup(p: Player) -> void:
 	inventory_panel = InventoryPanel.new()
 	inventory_panel.setup(player)
 	center.add_child(inventory_panel)
+	craft_panel = CraftPanel.new()
+	craft_panel.setup(player)
+	center.add_child(craft_panel)
+	_build_dialog(center)
 
 	_pause_button = Button.new()
 	_pause_button.text = "II"
@@ -90,6 +117,7 @@ func setup(p: Player) -> void:
 	player.equipment_changed.connect(_update_weapon)
 	Events.toast.connect(show_toast)
 	Events.container_opened.connect(_on_container_opened)
+	Events.dialog_requested.connect(show_dialog)
 	Progression.changed.connect(_update_level)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -215,6 +243,7 @@ func toggle_pause_menu() -> void:
 	var opening := not _pause_panel.visible
 	if opening:
 		inventory_panel.close_panel()
+		craft_panel.hide()
 	_pause_panel.visible = opening
 	get_tree().paused = opening
 
@@ -241,6 +270,9 @@ func _layout() -> void:
 	_save_label.position = Vector2(size.x - 330, 60)
 	attack_button.position = Vector2(size.x - 130, size.y - 130)
 	bag_button.position = Vector2(size.x - 70, size.y - 270)
+	craft_button.position = Vector2(size.x - 185, size.y - 255)
+	place_button.position = Vector2(size.x - 290, size.y - 100)
+	cancel_build_button.position = Vector2(size.x - 300, size.y - 230)
 	_clock.position = Vector2(size.x * 0.5 - 150, 10)
 	_clock.size = Vector2(300, 30)
 	_level.position = Vector2(size.x - 330, 12)
@@ -259,7 +291,12 @@ func blocks_point(pos: Vector2) -> bool:
 		return true
 	if _pause_button.get_global_rect().has_point(pos):
 		return true
-	if attack_button.contains_point(pos) or bag_button.contains_point(pos):
+	for button: HudButton in [attack_button, bag_button, craft_button, place_button, cancel_build_button]:
+		if button.contains_point(pos):
+			return true
+	if craft_panel.visible and craft_panel.get_global_rect().has_point(pos):
+		return true
+	if _dialog.visible and _dialog.get_global_rect().has_point(pos):
 		return true
 	return inventory_panel.visible and inventory_panel.get_global_rect().has_point(pos)
 
@@ -273,6 +310,10 @@ func _process(delta: float) -> void:
 		toggle_pause_menu()
 	if get_tree().paused:
 		return
+	if Input.is_action_just_pressed(&"place") and build != null and build.is_active():
+		build.confirm()
+	if Input.is_action_just_pressed(&"craft"):
+		toggle_craft()
 	if Input.is_action_just_pressed(&"inventory"):
 		inventory_panel.toggle_inventory()
 
@@ -292,7 +333,10 @@ func _update_bars() -> void:
 
 
 func _update_level() -> void:
-	_level.text = "Niveau %d  —  %d / %d XP" % [Progression.level, Progression.xp, Progression.xp_to_next()]
+	var points := ""
+	if Progression.unlock_points > 0:
+		points = "  (+%d pt)" % Progression.unlock_points
+	_level.text = "Niveau %d  —  %d / %d XP%s" % [Progression.level, Progression.xp, Progression.xp_to_next(), points]
 
 
 func _update_weapon() -> void:
@@ -301,6 +345,7 @@ func _update_weapon() -> void:
 
 func _on_container_opened(container: Node, who: Node) -> void:
 	if who == player:
+		craft_panel.hide()
 		inventory_panel.open_container(container as LootContainer)
 
 
@@ -320,8 +365,83 @@ func _on_player_respawned() -> void:
 func _on_sleep_changed(sleeping: bool) -> void:
 	if sleeping:
 		inventory_panel.close_panel()
+		craft_panel.hide()
 		_overlay_label.text = "Zzz... vous dormez"
 		_wake_button.show()
 		_overlay.show()
 	elif not player.is_dead:
 		_overlay.hide()
+
+
+# --- Fabrication et construction ---------------------------------------------
+
+func set_build_controller(controller: BuildController) -> void:
+	build = controller
+	build.mode_changed.connect(_on_build_mode_changed)
+	craft_panel.build_requested.connect(func(id: String) -> void: build.start(id))
+	Events.crafting_requested.connect(func() -> void:
+		inventory_panel.close_panel()
+		craft_panel.open("item"))
+
+
+func toggle_craft() -> void:
+	if craft_panel.visible:
+		craft_panel.hide()
+	else:
+		inventory_panel.close_panel()
+		craft_panel.open()
+
+
+func _on_build_mode_changed(active: bool) -> void:
+	place_button.visible = active
+	cancel_build_button.visible = active
+	if active:
+		show_toast("Touchez le sol pour placer, puis Poser")
+
+
+# --- Dialogue (PNJ) -----------------------------------------------------------
+
+var _dialog: PanelContainer
+var _dialog_label: Label
+var _dialog_buttons: HBoxContainer
+
+
+func _build_dialog(parent: Control) -> void:
+	_dialog = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.10, 0.09, 0.07, 0.96)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(20)
+	_dialog.add_theme_stylebox_override("panel", style)
+	parent.add_child(_dialog)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	_dialog.add_child(box)
+	_dialog_label = Label.new()
+	_dialog_label.custom_minimum_size = Vector2(520, 0)
+	_dialog_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_dialog_label)
+	_dialog_buttons = HBoxContainer.new()
+	_dialog_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	_dialog_buttons.add_theme_constant_override("separation", 14)
+	box.add_child(_dialog_buttons)
+	_dialog.hide()
+
+
+## Affiche un choix : options = [[texte, Callable], ...].
+func show_dialog(text: String, options: Array) -> void:
+	inventory_panel.close_panel()
+	craft_panel.hide()
+	_dialog_label.text = text
+	for child in _dialog_buttons.get_children():
+		child.queue_free()
+	for option: Array in options:
+		var button := Button.new()
+		button.text = "  %s  " % option[0]
+		button.custom_minimum_size = Vector2(0, 60)
+		var callback: Callable = option[1]
+		button.pressed.connect(func() -> void:
+			_dialog.hide()
+			callback.call())
+		_dialog_buttons.add_child(button)
+	_dialog.show()

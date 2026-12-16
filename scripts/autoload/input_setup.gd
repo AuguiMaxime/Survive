@@ -11,6 +11,8 @@ func _ready() -> void:
 	_add_keys(&"move_right", [KEY_D, KEY_RIGHT])
 	_add_keys(&"attack", [KEY_SPACE])
 	_add_keys(&"inventory", [KEY_I, KEY_TAB])
+	_add_keys(&"craft", [KEY_C])
+	_add_keys(&"place", [KEY_E, KEY_ENTER])
 
 
 func _add_keys(action: StringName, keys: Array) -> void:

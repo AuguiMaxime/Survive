@@ -3,11 +3,11 @@
 Jeu mobile (Android) de survie post-apocalyptique en vue isométrique, inspiré de
 Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**.
 
-> État : **prototype 0.1**. Tous les graphismes sont des formes provisoires
+> État : **version 0.2**. Tous les graphismes sont des formes provisoires
 > dessinées par le code (aucun asset), faciles à remplacer plus tard.
 
 ![Menu](docs/captures/menu.png)
-![Départ](docs/captures/depart.png)
+![Base de nuit](docs/captures/base_nuit.png)
 
 ## Ce que contient le prototype
 
@@ -19,7 +19,11 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 | Inventaire en cases | 20 cases, piles, armes avec durabilité, consommer / équiper / jeter |
 | Loot | Caisses, frigos, épaves de voiture ; contenu tiré au sort selon la qualité de la zone (meilleur loin du départ) |
 | Bois | Frapper ou toucher un arbre donne du bois ; l'arbre tombe au 3e coup et reste coupé |
-| Zombies | Type « Rôdeur » : erre, repère le joueur, le poursuit, contourne les obstacles simples, frappe |
+| Zombies | Rôdeur, Coureur (rapide), Colosse (costaud, casse les murs) et boss **Mastodonte**. Les zones riches (loin du départ) sont gardées par les plus dangereux. Ils cassent les constructions qui les bloquent, viennent voir les bruits et lâchent parfois du butin |
+| Craft et déblocages | Bouton **Craft** : onglets Objets / Constructions. Chaque plan demande un niveau ; les plus avancés coûtent des points de déblocage (1 par niveau, façon ARK). Certains demandent d'être à côté d'un **établi** |
+| Constructions | Feu de camp (lumière, on peut dormir à côté), mur en bois, mur renforcé, porte (tap pour ouvrir/fermer), barricade à pointes (blesse qui la frappe), lit (point de réapparition), établi, tourelle (tap pour la charger en balles 9mm, tire seule). Mode construction : fantôme vert/rouge, toucher le sol pour le déplacer, **Poser** / **Annuler** |
+| Armes | Mêlée : poings, couteau, batte, lance, hache (2 bois par coup). À feu : pistolet (balles 9mm) et fusil à pompe (cartouches, touche plusieurs cibles). Visée automatique, munitions, usure, et le bruit attire les zombies |
+| Événements | **Hordes** certaines nuits dès le jour 2 (plus grosses chaque jour, arrivent d'une direction annoncée) ; **pillards** armés en journée ; **inconnus** qui demandent à vous suivre : ils vous aident... et la plupart finissent par vous trahir (ils volent un objet et vous tirent dessus) |
 | Jour / nuit | 1 h de jeu = 40 s. La nuit : plus sombre, lampe autour du joueur, zombies plus nombreux, rapides et attentifs |
 | Sommeil | Toucher un lit pour dormir (le temps s'accélère), impossible si des zombies sont proches |
 | Mort | Réapparition au lit le plus proche ; tout l'inventaire reste sur votre cadavre, qu'on peut aller fouiller |
@@ -47,6 +51,8 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 - **ZQSD** ou flèches : se déplacer (ou cliquer-glisser dans la moitié gauche : joystick)
 - **Espace** ou clic maintenu sur **Frapper** : attaquer
 - **I** / **Tab** ou bouton **Sac** : inventaire
+- **C** ou bouton **Craft** : fabrication / construction
+- **E** ou **Entrée** : poser la construction
 - **Échap** : menu pause
 - **Clic** sur une caisse, un frigo, un arbre, un lit : y aller et l'utiliser
 
@@ -82,9 +88,10 @@ Le préréglage d'export Android est déjà dans `export_presets.cfg`
 ```
 godot --headless --path . res://tests/smoke_test.tscn
 ```
-Lance le jeu sans écran et vérifie 44 points (génération, fouille, combat,
+Lance le jeu sans écran et vérifie 76 points (génération, fouille, combat,
 usure des armes, bois, jour/nuit, mort et réapparition, streaming des chunks,
-pause, sauvegarde puis rechargement). Le test utilise son propre fichier et ne
+craft et déblocages, constructions, tourelle, types de zombies, armes à feu,
+hordes, pillards, faux alliés, pause, sauvegarde puis rechargement). Le test utilise son propre fichier et ne
 touche pas à votre sauvegarde.
 Code de sortie 0 = tout est bon.
 `tests/screenshot.tscn` produit les captures de `docs/captures`.
@@ -99,15 +106,17 @@ scripts/
     game_time.gd        horloge jour/nuit
     world_state.gd      ce qui a changé dans le monde (base des sauvegardes et du multi)
     save_manager.gd     sauvegarde JSON (user://saves/partie.json), sauvegarde auto, changement de scène
-    progression.gd      XP et niveaux
+    progression.gd      XP, niveaux et plans débloqués
+    recipes.gd          plans de fabrication et de construction (coûts, niveaux, points)
     events.gd           bus de signaux gameplay -> interface
     input_setup.gd      actions d'entrée
   world/                iso.gd (maths isométriques), world_gen.gd (génération + plans faits main),
                         chunk*.gd (chunks et leur chargement)
-  entities/             player, zombie, inventory, survival_stats
-  objects/              mur, arbre, lit, conteneur
-  systems/              zombie_director (apparitions), player_controller (entrées -> joueur)
-  ui/                   menu principal, hud (avec pause), joystick tactile, boutons, inventaire
+  entities/             player, zombie (types), survivor (pillards, alliés, traîtres), inventory, survival_stats
+  objects/              mur, arbre, lit, conteneur, structure (constructions du joueur)
+  systems/              zombie_director (apparitions), event_director (hordes, pillards, inconnus),
+                        build_controller (mode construction), player_controller (entrées -> joueur)
+  ui/                   menu principal, hud (pause, dialogues), craft_panel, joystick tactile, boutons, inventaire
 ```
 
 Choix qui préparent la suite :
@@ -126,7 +135,7 @@ Choix qui préparent la suite :
 
 ## Prochaines étapes possibles
 
-Craft et établi, construction (murs, portes, barricades, feu de camp, tourelles),
-arbre de déblocage par XP, nouveaux zombies (coureur, tank, boss) liés à la
-qualité des zones, hordes et événements (survivants hostiles, faux alliés),
-armes à feu, plusieurs emplacements de sauvegarde, pathfinding des zombies, vrais graphismes.
+Météo (pluie, brouillard), cuisine et chasse, villes et lieux faits main
+(hôpital, base militaire), plus d'événements (convois, camps de survivants,
+otages), compagnons fidèles, véhicules, plusieurs emplacements de sauvegarde,
+pathfinding des zombies, sons, vrais graphismes, puis le coop.

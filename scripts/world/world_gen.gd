@@ -60,7 +60,7 @@ func is_road(t: Vector2i) -> bool:
 		or posmod(t.y - ROAD_OFFSET, ROAD_SPACING) < ROAD_WIDTH
 
 
-## Retourne {coord, ground: PackedByteArray, objects: [{type, tile, id}], blocked: {Vector2i: true}, quality}
+## Retourne {coord, ground: PackedByteArray, objects: [{type, tile, id}], blocked: {Vector2i: id}, quality}
 func generate_chunk(coord: Vector2i) -> Dictionary:
 	var size := Iso.CHUNK_SIZE
 	var origin := coord * size
@@ -97,8 +97,8 @@ func generate_chunk(coord: Vector2i) -> Dictionary:
 	for n in objects.size():
 		var o: Dictionary = objects[n]
 		o["id"] = "%d_%d_%d" % [coord.x, coord.y, n]
-		if o["type"] in ["wall", "crate", "fridge", "car"]:
-			blocked[o["tile"]] = true
+		if o["type"] in ["wall", "crate", "fridge", "car", "tree", "bed"]:
+			blocked[o["tile"]] = o["id"]
 
 	return {
 		"coord": coord,

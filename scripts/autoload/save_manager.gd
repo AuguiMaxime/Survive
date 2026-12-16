@@ -5,7 +5,7 @@ extends Node
 
 signal saved
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const AUTOSAVE_INTERVAL := 60.0
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const GAME_SCENE := "res://scenes/game.tscn"

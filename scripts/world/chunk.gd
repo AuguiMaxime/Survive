@@ -28,6 +28,16 @@ func build(data: Dictionary) -> void:
 			node.position = Iso.tile_center(o["tile"])
 			add_child(node)
 
+	for entry: Dictionary in WorldState.structures_in_chunk(coord):
+		add_structure_node(entry)
+
+
+func add_structure_node(entry: Dictionary) -> Structure:
+	var node := Structure.new()
+	node.setup(entry)
+	add_child(node)
+	return node
+
 
 func _make_object(o: Dictionary) -> Node2D:
 	match o["type"]:
@@ -56,4 +66,6 @@ func get_ground(t: Vector2i) -> int:
 
 
 func is_walkable_tile(t: Vector2i) -> bool:
-	return not blocked.has(t)
+	if blocked.has(t) and not WorldState.is_removed(blocked[t]):
+		return false
+	return WorldState.structure_at(t).is_empty()

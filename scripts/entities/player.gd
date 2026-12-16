@@ -28,6 +28,8 @@ var _swing := 0.0
 var _hit_flash := 0.0
 var _walk_anim := 0.0
 var _light: PointLight2D
+var _tracers: Array = []
+var _tracer_time := 0.0
 
 
 func _ready() -> void:
@@ -48,7 +50,8 @@ func _ready() -> void:
 	_add_light()
 
 
-func _add_light() -> void:
+## Texture de halo lumineux partagée (joueur, feux de camp).
+static func make_light_texture() -> GradientTexture2D:
 	var gradient := Gradient.new()
 	gradient.set_color(0, Color(1, 0.95, 0.8, 1))
 	gradient.set_color(1, Color(1, 0.95, 0.8, 0))
@@ -59,8 +62,12 @@ func _add_light() -> void:
 	tex.fill_to = Vector2(1.0, 0.5)
 	tex.width = 256
 	tex.height = 256
+	return tex
+
+
+func _add_light() -> void:
 	_light = PointLight2D.new()
-	_light.texture = tex
+	_light.texture = make_light_texture()
 	_light.texture_scale = 2.5
 	_light.energy = 0.0
 	_light.position = Vector2(0, -20)
@@ -77,6 +84,7 @@ func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_swing = maxf(0.0, _swing - delta)
 	_hit_flash = maxf(0.0, _hit_flash - delta)
+	_tracer_time = maxf(0.0, _tracer_time - delta)
 	queue_redraw()
 	if is_dead:
 		velocity = Vector2.ZERO
@@ -133,15 +141,66 @@ func get_weapon() -> Dictionary:
 	return ItemDB.FISTS
 
 
-## Attaque la cible la plus proche (zombies en priorité, puis arbres).
+## Attaque la cible la plus proche (ennemis en priorité, puis arbres).
+## Arme à feu : il faut des munitions, le tir fait du bruit.
 func try_attack() -> void:
 	if not _can_attack():
 		return
 	var weapon := get_weapon()
+	if weapon.has("ammo"):
+		_shoot(weapon)
+		return
 	_start_attack(weapon)
 	var target := _find_attack_target(weapon["range"])
 	if target != null:
 		_hit(target, weapon)
+
+
+func _shoot(weapon: Dictionary) -> void:
+	var ammo_id: String = weapon["ammo"]
+	if inventory.count_of(ammo_id) <= 0:
+		_attack_cd = 0.5
+		Events.toast.emit("Plus de %s !" % ItemDB.get_item(ammo_id)["name"])
+		return
+	var targets := _find_shot_targets(weapon["range"], int(weapon.get("spread", 1)))
+	if targets.is_empty():
+		_attack_cd = 0.2
+		return
+	_attack_cd = weapon["cooldown"]
+	inventory.remove_item(ammo_id, 1)
+	_tracers.clear()
+	for target: Node2D in targets:
+		_tracers.append(target.global_position + Vector2(0, -24) - global_position)
+		target.call("take_hit", float(weapon["damage"]) / sqrt(float(targets.size())), self)
+	_tracer_time = 0.07
+	facing = (targets[0].global_position - global_position).normalized()
+	Events.noise.emit(global_position, float(weapon.get("noise", 600.0)))
+	_wear_weapon()
+
+
+## Cibles d'un tir : l'ennemi le plus proche, plus (fusil à pompe) ceux
+## qui sont dans le même cône.
+func _find_shot_targets(attack_range: float, max_targets: int) -> Array:
+	var enemies: Array = []
+	for node: Node2D in get_tree().get_nodes_in_group("damageable"):
+		if node is TreeObject:
+			continue
+		var d := global_position.distance_to(node.global_position)
+		if d <= attack_range:
+			enemies.append([d, node])
+	if enemies.is_empty():
+		return []
+	enemies.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var first: Node2D = enemies[0][1]
+	var aim := (first.global_position - global_position).normalized()
+	var result: Array = [first]
+	for i in range(1, enemies.size()):
+		if result.size() >= max_targets:
+			break
+		var node: Node2D = enemies[i][1]
+		if aim.angle_to((node.global_position - global_position).normalized()) < 0.45:
+			result.append(node)
+	return result
 
 
 ## Frappe une cible précise (ex. arbre touché à l'écran).
@@ -167,7 +226,7 @@ func _start_attack(weapon: Dictionary) -> void:
 func _hit(target: Node2D, weapon: Dictionary) -> void:
 	facing = (target.global_position - global_position).normalized()
 	target.call("take_hit", float(weapon["damage"]), self)
-	if target is Zombie:
+	if not target is TreeObject:
 		_wear_weapon()
 
 
@@ -178,7 +237,7 @@ func _find_attack_target(attack_range: float) -> Node2D:
 		var d := global_position.distance_to(node.global_position)
 		if d > attack_range:
 			continue
-		var score := d if node is Zombie else d + 10000.0
+		var score := d + 10000.0 if node is TreeObject else d
 		if score < best_score:
 			best_score = score
 			best = node
@@ -199,7 +258,7 @@ func _wear_weapon() -> void:
 		inventory.changed.emit()
 
 
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, _attacker: Node2D = null) -> void:
 	if is_dead:
 		return
 	_hit_flash = 0.2
@@ -337,6 +396,10 @@ func _draw() -> void:
 	# Direction du regard / arme
 	var hand := Vector2(0, -24) + facing * 14.0
 	draw_line(Vector2(0, -24), hand, skin, 4.0)
+	if _tracer_time > 0.0:
+		for tracer: Vector2 in _tracers:
+			draw_line(Vector2(0, -26), tracer, Color(1.0, 0.9, 0.5, 0.9), 2.0)
+		draw_circle(Vector2(0, -24) + facing * 16.0, 5.0, Color(1.0, 0.8, 0.3))
 	if _swing > 0.0:
 		var weapon := get_weapon()
 		var reach: float = weapon["range"] * 0.6

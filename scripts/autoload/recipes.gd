@@ -1,0 +1,142 @@
+extends Node
+## Plans de fabrication et de construction (arbre de déblocage façon ARK).
+## Chaque plan demande un niveau minimum et coûte des points de déblocage
+## (1 point gagné par niveau). Les plans à 0 point sont connus d'office.
+##
+## kind "item" : fabriqué dans le sac. kind "structure" : posé dans le monde.
+## station "workbench" : il faut être à côté d'un établi.
+
+const WORKBENCH_RANGE := 160.0
+
+const RECIPES := {
+	# --- Objets ---
+	"spear": {
+		"name": "Lance", "kind": "item", "result": "spear", "count": 1,
+		"cost": {"wood": 4}, "level": 1, "points": 0,
+		"desc": "Arme de mêlée à longue portée.",
+	},
+	"bandage": {
+		"name": "Bandage", "kind": "item", "result": "bandage", "count": 1,
+		"cost": {"cloth": 2}, "level": 1, "points": 0,
+		"desc": "Soigne 25 points de santé.",
+	},
+	"axe": {
+		"name": "Hache", "kind": "item", "result": "axe", "count": 1,
+		"cost": {"wood": 3, "scrap": 3}, "level": 2, "points": 1, "station": "workbench",
+		"desc": "Bonne arme, et 2 bois par coup sur un arbre.",
+	},
+	"ammo_9mm": {
+		"name": "Balles 9mm x10", "kind": "item", "result": "ammo_9mm", "count": 10,
+		"cost": {"scrap": 4}, "level": 4, "points": 1, "station": "workbench",
+		"desc": "Munitions de pistolet et de tourelle.",
+	},
+	"shells": {
+		"name": "Cartouches x5", "kind": "item", "result": "shells", "count": 5,
+		"cost": {"scrap": 4, "cloth": 1}, "level": 6, "points": 1, "station": "workbench",
+		"desc": "Munitions de fusil à pompe.",
+	},
+	# --- Constructions ---
+	"campfire": {
+		"name": "Feu de camp", "kind": "structure", "result": "campfire",
+		"cost": {"wood": 5}, "level": 1, "points": 0,
+		"desc": "Éclaire la nuit. On récupère de l'énergie en se reposant à côté.",
+	},
+	"wood_wall": {
+		"name": "Mur en bois", "kind": "structure", "result": "wood_wall",
+		"cost": {"wood": 4}, "level": 1, "points": 0,
+		"desc": "Bloque les zombies (ils finissent par le casser).",
+	},
+	"workbench": {
+		"name": "Établi", "kind": "structure", "result": "workbench",
+		"cost": {"wood": 10, "scrap": 2}, "level": 2, "points": 1,
+		"desc": "Débloque la fabrication avancée à proximité.",
+	},
+	"wood_door": {
+		"name": "Porte en bois", "kind": "structure", "result": "wood_door",
+		"cost": {"wood": 6}, "level": 2, "points": 1,
+		"desc": "Touchez-la pour l'ouvrir ou la fermer.",
+	},
+	"barricade": {
+		"name": "Barricade à pointes", "kind": "structure", "result": "barricade",
+		"cost": {"wood": 4, "scrap": 2}, "level": 3, "points": 1,
+		"desc": "Bloque et blesse les zombies qui l'attaquent.",
+	},
+	"bed": {
+		"name": "Lit", "kind": "structure", "result": "bed",
+		"cost": {"wood": 8, "cloth": 4}, "level": 3, "points": 1,
+		"desc": "Dormir, et réapparaître ici après la mort.",
+	},
+	"metal_wall": {
+		"name": "Mur renforcé", "kind": "structure", "result": "metal_wall",
+		"cost": {"wood": 2, "scrap": 6}, "level": 5, "points": 1, "station": "workbench",
+		"desc": "Trois fois plus solide que le bois.",
+	},
+	"turret": {
+		"name": "Tourelle", "kind": "structure", "result": "turret",
+		"cost": {"scrap": 15, "wood": 4}, "level": 6, "points": 2, "station": "workbench",
+		"desc": "Tire seule sur les zombies. Touchez-la pour la charger en balles 9mm.",
+	},
+}
+
+
+func get_recipe(id: String) -> Dictionary:
+	return RECIPES.get(id, {})
+
+
+## Ordre d'affichage : par niveau requis puis par nom.
+func sorted_ids(kind: String) -> Array:
+	var ids: Array = []
+	for id: String in RECIPES:
+		if RECIPES[id]["kind"] == kind:
+			ids.append(id)
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var la: int = RECIPES[a]["level"]
+		var lb: int = RECIPES[b]["level"]
+		return la < lb if la != lb else a < b)
+	return ids
+
+
+func has_resources(inventory: Inventory, id: String) -> bool:
+	var cost: Dictionary = get_recipe(id).get("cost", {})
+	for item: String in cost:
+		if inventory.count_of(item) < int(cost[item]):
+			return false
+	return true
+
+
+func near_station(player: Node2D, id: String) -> bool:
+	var station: String = get_recipe(id).get("station", "")
+	if station == "":
+		return true
+	for node: Node2D in player.get_tree().get_nodes_in_group(station):
+		if node.global_position.distance_to(player.global_position) <= WORKBENCH_RANGE:
+			return true
+	return false
+
+
+## Raison pour laquelle on ne peut pas utiliser le plan, ou "" si c'est possible.
+func blocker(player: Player, id: String) -> String:
+	var recipe := get_recipe(id)
+	if not Progression.is_unlocked(id):
+		if Progression.level < int(recipe["level"]):
+			return "Niveau %d requis" % int(recipe["level"])
+		return "À débloquer (%d pt)" % int(recipe["points"])
+	if not has_resources(player.inventory, id):
+		return "Ressources manquantes"
+	if not near_station(player, id):
+		return "Il faut un établi à côté"
+	return ""
+
+
+func pay(inventory: Inventory, id: String) -> void:
+	var cost: Dictionary = get_recipe(id).get("cost", {})
+	for item: String in cost:
+		inventory.remove_item(item, int(cost[item]))
+
+
+func cost_text(id: String) -> String:
+	var parts: Array = []
+	var cost: Dictionary = get_recipe(id).get("cost", {})
+	for item: String in cost:
+		parts.append("%d %s" % [int(cost[item]), ItemDB.get_item(item)["name"]])
+	return ", ".join(parts)

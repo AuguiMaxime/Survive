@@ -39,8 +39,9 @@ func take_hit(_damage: float, attacker: Node2D) -> void:
 	_shake = 0.25
 	queue_redraw()
 	if attacker is Player:
-		var left: int = attacker.inventory.add_item("wood", 1)
-		Events.toast.emit("Inventaire plein" if left > 0 else "+1 Bois")
+		var amount: int = attacker.get_weapon().get("chop", 1)
+		var left: int = attacker.inventory.add_item("wood", amount)
+		Events.toast.emit("Inventaire plein" if left > 0 else "+%d Bois" % amount)
 		Progression.add_xp(2)
 	if hp <= 0:
 		WorldState.mark_removed(object_id)

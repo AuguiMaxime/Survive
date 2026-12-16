@@ -270,24 +270,23 @@ func _die(attacker: Node2D) -> void:
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 13.0, Color(0, 0, 0, 0.35))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var body := Color(0.70, 0.22, 0.20) if is_hostile() else Color(0.30, 0.58, 0.42)
-	if _hit_flash > 0.0:
-		body = Color(1, 1, 1)
-	var skin := Color(0.85, 0.68, 0.52)
-	var bob := sin(_anim) * 2.0
-	draw_rect(Rect2(-7, -12, 5, 12 + bob), Color(0.22, 0.22, 0.26))
-	draw_rect(Rect2(2, -12, 5, 12 - bob), Color(0.22, 0.22, 0.26))
-	draw_rect(Rect2(-9, -34 + bob * 0.3, 18, 23), body)
-	draw_circle(Vector2(0, -42), 8.0, skin)
-	if is_hostile():
-		draw_rect(Rect2(-8, -46, 16, 5), Color(0.15, 0.15, 0.15))  # bandana
-	var aim := _tracer.normalized() if _tracer_time > 0.0 else Vector2(0.8, 0.4)
-	draw_line(Vector2(0, -26), Vector2(0, -26) + aim * 16.0, Color(0.15, 0.15, 0.15), 4.0)
+	CharacterArt.draw_shadow(self, 14.0)
+	var facing := Vector2(0.8, 0.4).normalized()
+	if _tracer_time > 0.0:
+		facing = _tracer.normalized()
+	elif velocity.length() > 1.0:
+		facing = velocity.normalized()
+	CharacterArt.draw_humanoid(self, {
+		"shirt": Color(0.62, 0.2, 0.18) if is_hostile() else Color(0.28, 0.55, 0.4),
+		"pants": Color(0.25, 0.25, 0.2), "hair": Color(0.15, 0.1, 0.08),
+		"facing": facing, "walk": _anim, "flash": _hit_flash > 0.0,
+		"bandana": is_hostile(), "gun": true,
+	})
 	if _tracer_time > 0.0:
 		draw_line(Vector2(0, -26), _tracer, Color(1.0, 0.85, 0.4, 0.9), 2.0)
 	var font := ThemeDB.fallback_font
 	var label_color := Color(1, 0.5, 0.45) if is_hostile() else Color(0.6, 1, 0.7)
-	draw_string(font, Vector2(-60, -56), display_name, HORIZONTAL_ALIGNMENT_CENTER, 120, 14, label_color)
+	draw_string_outline(font, Vector2(-60, -58), display_name, HORIZONTAL_ALIGNMENT_CENTER, 120, 14, 4, Color.BLACK)
+	draw_string(font, Vector2(-60, -58), display_name, HORIZONTAL_ALIGNMENT_CENTER, 120, 14, label_color)
+
+

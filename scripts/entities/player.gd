@@ -390,37 +390,28 @@ func from_data(data: Dictionary) -> void:
 # --- Dessin provisoire (placeholder) ---------------------------------------
 
 func _draw() -> void:
-	# Ombre
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 13.0, Color(0, 0, 0, 0.35))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	CharacterArt.draw_shadow(self, 14.0)
 	if is_dead:
 		draw_rect(Rect2(-18, -8, 36, 12), Color(0.35, 0.1, 0.1))
 		return
 	if is_sleeping:
+		draw_rect(Rect2(-17, -15, 34, 14), CharacterArt.OUTLINE)
 		draw_rect(Rect2(-16, -14, 32, 12), Color(0.25, 0.45, 0.8))
-		draw_circle(Vector2(-16, -10), 7.0, Color(0.95, 0.8, 0.65))
+		draw_circle(Vector2(-16, -10), 7.0, Color(0.93, 0.78, 0.63))
 		return
-	var bob := sin(_walk_anim) * 2.0
-	var body := Color(0.25, 0.45, 0.80)
-	var skin := Color(0.95, 0.80, 0.65)
-	if _hit_flash > 0.0:
-		body = Color(0.9, 0.2, 0.2)
-	# Jambes
-	draw_rect(Rect2(-7, -12, 5, 12 + bob), Color(0.2, 0.2, 0.25))
-	draw_rect(Rect2(2, -12, 5, 12 - bob), Color(0.2, 0.2, 0.25))
-	# Corps et tête
-	draw_rect(Rect2(-9, -34, 18, 23), body)
-	draw_circle(Vector2(0, -42), 8.0, skin)
-	# Direction du regard / arme
-	var hand := Vector2(0, -24) + facing * 14.0
-	draw_line(Vector2(0, -24), hand, skin, 4.0)
+	var weapon := get_weapon()
+	CharacterArt.draw_humanoid(self, {
+		"shirt": Color(0.22, 0.42, 0.75), "pants": Color(0.2, 0.22, 0.3),
+		"hair": Color(0.3, 0.2, 0.1), "facing": facing, "walk": _walk_anim,
+		"flash": _hit_flash > 0.0, "backpack": true, "gun": weapon.has("ammo"),
+	})
 	if _tracer_time > 0.0:
 		for tracer: Vector2 in _tracers:
 			draw_line(Vector2(0, -26), tracer, Color(1.0, 0.9, 0.5, 0.9), 2.0)
-		draw_circle(Vector2(0, -24) + facing * 16.0, 5.0, Color(1.0, 0.8, 0.3))
+		draw_circle(Vector2(0, -26) + facing * 24.0, 5.0, Color(1.0, 0.8, 0.3))
 	if _swing > 0.0:
-		var weapon := get_weapon()
 		var reach: float = weapon["range"] * 0.6
 		var angle := facing.angle()
 		draw_arc(Vector2(0, -20), reach, angle - 0.9, angle + 0.9, 12, Color(1, 1, 1, 0.6), 3.0)
+
+

@@ -25,16 +25,11 @@ func setup(chunk_coord: Vector2i, ground_data: PackedByteArray) -> void:
 func _draw() -> void:
 	var size := Iso.CHUNK_SIZE
 	var origin := coord * size
+	var half := Vector2(Art.TILE_TEX_SIZE) * 0.5
 	for ly in size:
 		for lx in size:
 			var t := origin + Vector2i(lx, ly)
 			var type := ground[ly * size + lx]
-			var color: Color = COLORS[type]
-			var variation := float(absi(hash(t)) % 1000) / 1000.0
-			color = color.lightened(variation * 0.07)
-			var poly := Iso.diamond(Iso.tile_center(t))
-			draw_colored_polygon(poly, color)
-			if type == WorldGen.Ground.FLOOR:
-				# Lattes du plancher : contour plus sombre.
-				poly.append(poly[0])
-				draw_polyline(poly, color.darkened(0.15), 1.0)
+			draw_texture(Art.ground_texture(type, t), Iso.tile_center(t) - half)
+
+

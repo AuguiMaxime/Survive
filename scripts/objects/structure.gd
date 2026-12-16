@@ -263,12 +263,8 @@ func _draw() -> void:
 
 
 func _draw_block(color: Color, scale: float, height: float) -> void:
-	var hw := Iso.TILE_W * 0.5 * scale
-	var hh := Iso.TILE_H * 0.5 * scale
-	var up := Vector2(0, -height)
-	var left := Vector2(-hw, 0)
-	var right := Vector2(hw, 0)
-	var bottom := Vector2(0, hh)
-	draw_colored_polygon(PackedVector2Array([left, bottom, bottom + up, left + up]), color.darkened(0.25))
-	draw_colored_polygon(PackedVector2Array([bottom, right, right + up, bottom + up]), color.darkened(0.4))
-	draw_colored_polygon(Iso.diamond(up, scale), color)
+	var material := "wood"
+	if type in ["metal_wall", "turret", "rain_collector"]:
+		material = "metal"
+	var tint := Color(1, 0.6, 0.6) if _flash > 0.0 else Color.WHITE
+	Art.draw_block(self, color, scale, height, material, tint)

@@ -197,6 +197,7 @@ func generate_chunk(coord: Vector2i) -> Dictionary:
 		"objects": objects,
 		"blocked": blocked,
 		"quality": zone_quality(origin + Vector2i(size / 2, size / 2)),
+		"town": not town_at_chunk(coord).is_empty() and not PLACES.has(coord),
 	}
 
 

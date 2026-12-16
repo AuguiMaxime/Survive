@@ -48,6 +48,10 @@ var _stuck_time := 0.0
 var _sidestep := Vector2.ZERO
 var _sidestep_time := 0.0
 var _anim := 0.0
+## Vêtements en lambeaux, différents pour chaque zombie.
+const SHIRTS := [Color(0.45, 0.25, 0.22), Color(0.3, 0.35, 0.45), Color(0.5, 0.48, 0.4), Color(0.25, 0.32, 0.25), Color(0.55, 0.52, 0.5), Color(0.4, 0.3, 0.45)]
+var _shirt: Color = SHIRTS[0]
+var _pants := Color(0.25, 0.22, 0.2)
 var _path := PackedVector2Array()
 var _repath_timer := 0.0
 var _los_timer := 0.0
@@ -76,6 +80,10 @@ func _ready() -> void:
 	shape.shape = circle
 	add_child(shape)
 	_anim = randf() * TAU
+	_shirt = SHIRTS[randi() % SHIRTS.size()].darkened(randf() * 0.2)
+	_pants = Color(0.2, 0.2, 0.25).lerp(Color(0.3, 0.25, 0.18), randf())
+	if type_id == "boss":
+		_shirt = Color(0.25, 0.15, 0.22)
 	Events.noise.connect(_on_noise)
 
 
@@ -238,33 +246,23 @@ func _die(attacker: Node2D) -> void:
 
 func _draw() -> void:
 	var s: float = data["scale"]
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 13.0 * s, Color(0, 0, 0, 0.35))
+	CharacterArt.draw_shadow(self, 14.0 * s)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(s, s))
-	var skin: Color = data["color"]
-	var clothes := Color(0.35, 0.28, 0.25)
-	if type_id == "boss":
-		clothes = Color(0.25, 0.18, 0.22)
-	if _hit_flash > 0.0:
-		skin = Color(1, 1, 1)
-		clothes = Color(1, 1, 1)
-	var sway := sin(_anim) * 2.0
-	var width := 22.0 if data.get("heavy", false) else 18.0
-	draw_rect(Rect2(-7, -12, 5, 12 + sway), Color(0.2, 0.18, 0.16))
-	draw_rect(Rect2(2, -12, 5, 12 - sway), Color(0.2, 0.18, 0.16))
-	draw_rect(Rect2(-width * 0.5, -33, width, 22), clothes)
-	draw_circle(Vector2(sway * 0.5, -41), 8.0, skin)
-	var arm_dir := Vector2(0, 1)
+	var facing := Vector2(0, 1)
 	if target != null and is_instance_valid(target):
-		arm_dir = (target.global_position - global_position).normalized()
-	draw_line(Vector2(-6, -28), Vector2(-6, -28) + arm_dir * 16.0, skin, 4.0)
-	draw_line(Vector2(6, -28), Vector2(6, -28) + arm_dir * 16.0, skin, 4.0)
-	if state != State.WANDER:
-		draw_circle(Vector2(-3, -43), 1.6, Color(0.9, 0.1, 0.1))
-		draw_circle(Vector2(3, -43), 1.6, Color(0.9, 0.1, 0.1))
+		facing = (target.global_position - global_position).normalized()
+	elif velocity.length() > 1.0:
+		facing = velocity.normalized()
+	CharacterArt.draw_humanoid(self, {
+		"skin": data["color"], "shirt": _shirt, "pants": _pants,
+		"hair": Color(0.15, 0.13, 0.1), "facing": facing, "walk": _anim,
+		"flash": _hit_flash > 0.0, "zombie": true, "blood": true,
+	})
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if is_boss() or data.get("heavy", false):
 		var ratio := hp / float(data["hp"])
 		var y := -60.0 * s - 10.0
-		draw_rect(Rect2(-24, y, 48, 5), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(-25, y - 1, 50, 7), CharacterArt.OUTLINE)
 		draw_rect(Rect2(-24, y, 48 * ratio, 5), Color(0.8, 0.15, 0.6) if is_boss() else Color(0.8, 0.3, 0.2))
+
+

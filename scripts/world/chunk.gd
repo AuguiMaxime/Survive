@@ -7,6 +7,7 @@ var coord: Vector2i
 var ground: PackedByteArray
 var blocked: Dictionary
 var quality := 0.0
+var is_town := false
 
 
 func build(data: Dictionary) -> void:
@@ -15,6 +16,7 @@ func build(data: Dictionary) -> void:
 	ground = data["ground"]
 	blocked = data["blocked"]
 	quality = data["quality"]
+	is_town = data.get("town", false)
 
 	var ground_node := ChunkGround.new()
 	ground_node.setup(coord, ground)
@@ -42,7 +44,9 @@ func add_structure_node(entry: Dictionary) -> Structure:
 func _make_object(o: Dictionary) -> Node2D:
 	match o["type"]:
 		"wall":
-			return WallBlock.new()
+			var wall := WallBlock.new()
+			wall.wall_material = "brick" if is_town else "stone"
+			return wall
 		"tree":
 			var tree := TreeObject.new()
 			tree.object_id = o["id"]

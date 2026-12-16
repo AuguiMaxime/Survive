@@ -50,11 +50,10 @@ func take_hit(_damage: float, attacker: Node2D) -> void:
 
 func _draw() -> void:
 	var offset := Vector2(sin(_shake * 60.0) * 3.0 if _shake > 0.0 else 0.0, 0)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 22.0 * _size, Color(0, 0, 0, 0.3))
+	CharacterArt.draw_shadow(self, 24.0 * _size)
+	var tex: Texture2D = Art.trees[absi(hash(object_id)) % Art.trees.size()]
+	draw_set_transform(offset, 0.0, Vector2(_size, _size))
+	draw_texture(tex, Vector2(-40, -106))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	draw_rect(Rect2(-5, -38 * _size, 10, 38 * _size), Color(0.36, 0.25, 0.15))
-	var leaves := Color(0.16, 0.36, 0.17)
-	draw_circle(offset + Vector2(0, -62) * _size, 26.0 * _size, leaves)
-	draw_circle(offset + Vector2(-12, -48) * _size, 18.0 * _size, leaves.darkened(0.1))
-	draw_circle(offset + Vector2(13, -50) * _size, 17.0 * _size, leaves.lightened(0.05))
+
+

@@ -74,13 +74,32 @@ func _draw() -> void:
 	var info: Dictionary = KINDS[kind]
 	var color: Color = info["color"]
 	var height: float = info["height"]
-	var scale := 0.9 if kind == "car" else (0.4 if kind == "bag" else 0.55)
-	var hw := Iso.TILE_W * 0.5 * scale
-	var hh := Iso.TILE_H * 0.5 * scale
-	var up := Vector2(0, -height)
-	var left := Vector2(-hw, 0)
-	var right := Vector2(hw, 0)
-	var bottom := Vector2(0, hh)
-	draw_colored_polygon(PackedVector2Array([left, bottom, bottom + up, left + up]), color.darkened(0.25))
-	draw_colored_polygon(PackedVector2Array([bottom, right, right + up, bottom + up]), color.darkened(0.4))
-	draw_colored_polygon(Iso.diamond(up, scale), color)
+	match kind:
+		"bag", "corpse":
+			CharacterArt.draw_shadow(self, 10.0)
+			draw_circle(Vector2(0, -6), 9.0, CharacterArt.OUTLINE)
+			draw_circle(Vector2(0, -6), 8.0, color)
+			draw_circle(Vector2(-2, -8), 3.0, color.lightened(0.2))
+			draw_line(Vector2(-3, -14), Vector2(3, -14), CharacterArt.OUTLINE, 2.0)
+		"car":
+			CharacterArt.draw_shadow(self, 30.0)
+			Art.draw_block(self, color, 0.95, 14.0, "metal", color * 1.6)
+			Art.draw_block(self, color.lightened(0.1), 0.55, 26.0, "metal", color * 1.7)
+			draw_colored_polygon(PackedVector2Array([Vector2(-14, -22), Vector2(0, -15), Vector2(0, -8), Vector2(-14, -15)]), Color(0.55, 0.7, 0.8, 0.85))
+			for w in [Vector2(-22, 2), Vector2(14, 6)]:
+				draw_circle(w, 5.0, Color(0.08, 0.08, 0.08))
+		"fridge", "medical":
+			Art.draw_block(self, color, 0.55, height, "metal", Color(1.6, 1.6, 1.6))
+			draw_line(Vector2(5, -height + 8), Vector2(5, -height + 18), Color(0.4, 0.4, 0.45), 2.0)
+			if kind == "medical":
+				draw_rect(Rect2(-12, -height + 10, 6, 2), Color(0.85, 0.1, 0.1))
+				draw_rect(Rect2(-10, -height + 8, 2, 6), Color(0.85, 0.1, 0.1))
+		"locker":
+			Art.draw_block(self, color, 0.55, height, "metal", Color(1.3, 1.4, 1.1))
+		"shelf":
+			Art.draw_block(self, color, 0.6, height, "wood")
+			for k in 6:
+				var col: Color = [Color(0.9, 0.3, 0.2), Color(0.3, 0.6, 0.9), Color(0.9, 0.8, 0.3)][k % 3]
+				draw_rect(Rect2(-16 + k * 5, -height + 2 + (k % 2) * 3, 4, 5), col)
+		_:
+			Art.draw_block(self, color, 0.55, height, "wood")

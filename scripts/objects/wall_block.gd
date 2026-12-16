@@ -5,6 +5,9 @@ extends StaticBody2D
 const HEIGHT := 44.0
 const COLOR := Color(0.55, 0.52, 0.48)
 
+## "stone" (campagne) ou "brick" (ville).
+var wall_material := "stone"
+
 
 func _ready() -> void:
 	add_to_group("walls")
@@ -16,12 +19,6 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	var hw := Iso.TILE_W * 0.5
-	var hh := Iso.TILE_H * 0.5
-	var up := Vector2(0, -HEIGHT)
-	var left := Vector2(-hw, 0)
-	var right := Vector2(hw, 0)
-	var bottom := Vector2(0, hh)
-	draw_colored_polygon(PackedVector2Array([left, bottom, bottom + up, left + up]), COLOR.darkened(0.25))
-	draw_colored_polygon(PackedVector2Array([bottom, right, right + up, bottom + up]), COLOR.darkened(0.4))
-	draw_colored_polygon(Iso.diamond(up), COLOR)
+	Art.draw_block(self, COLOR if wall_material == "stone" else Color(0.6, 0.35, 0.28), 0.95, HEIGHT, wall_material)
+
+

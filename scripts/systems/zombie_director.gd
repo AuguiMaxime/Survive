@@ -95,8 +95,10 @@ func _boss_alive() -> bool:
 
 func target_count() -> int:
 	var base := NIGHT_COUNT if GameTime.is_night() else DAY_COUNT
-	var quality := chunks.gen.zone_quality(Iso.world_to_tilei(player.global_position))
-	return base + int(quality * 6.0)
+	var tile := Iso.world_to_tilei(player.global_position)
+	var quality := chunks.gen.zone_quality(tile)
+	var town_bonus := 8 if not chunks.gen.town_at_chunk(Iso.tile_to_chunk(tile)).is_empty() else 0
+	return base + int(quality * 6.0) + town_bonus
 
 
 func spawn_around(center: Vector2, zombie_type := "walker", angle := -1.0) -> Zombie:

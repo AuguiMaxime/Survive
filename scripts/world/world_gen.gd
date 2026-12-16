@@ -4,7 +4,7 @@ extends RefCounted
 ## Mélange de fait-main (plans ASCII dans HANDMADE) et de procédural
 ## (forêts, routes en grille, maisons aléatoires).
 
-enum Ground { GRASS, FOREST, ROAD, FLOOR, DIRT }
+enum Ground { GRASS, FOREST, ROAD, FLOOR, DIRT, SIDEWALK }
 
 const ROAD_SPACING := 48
 const ROAD_WIDTH := 3
@@ -103,7 +103,21 @@ const PLACES := {
 	},
 }
 
+## Villes procédurales : une ville possible par carré de TOWN_CELL x TOWN_CELL chunks.
+const TOWN_CELL := 8
+const TOWN_NAMES := [
+	"Saint-Aubin", "Montclair", "Valbonne", "Les Ormes", "Beaulieu", "Rochefort",
+	"Clairval", "Fontaine-sur-Loire", "Marsac", "Villeneuve", "Pierrelatte", "Bois-Joli",
+	"Sainte-Croix", "Hautecombe", "Le Verger", "Brumont",
+]
+## Lots de ville : type -> poids.
+const LOT_WEIGHTS := {
+	"house": 30, "shop": 18, "apartment": 14, "pharmacy": 8, "police": 5,
+	"garage": 8, "park": 10, "parking": 7,
+}
+
 var world_seed: int
+var _towns := {}
 var _terrain := FastNoiseLite.new()
 var _danger := FastNoiseLite.new()
 
@@ -119,11 +133,14 @@ func _init(seed_value: int) -> void:
 ## Qualité/danger d'une zone, de 0 (pauvre, zombies faibles) à 1 (riche, dangereuse).
 ## Augmente en s'éloignant du point de départ.
 func zone_quality(tile: Vector2i) -> float:
-	var place: Dictionary = PLACES.get(Iso.tile_to_chunk(tile), {})
+	var chunk := Iso.tile_to_chunk(tile)
+	var place: Dictionary = PLACES.get(chunk, {})
 	if not place.is_empty():
 		return place["quality"]
 	var dist_in_chunks := Vector2(tile).length() / float(Iso.CHUNK_SIZE)
 	var q := dist_in_chunks / 14.0 + _danger.get_noise_2d(tile.x, tile.y) * 0.35
+	if not town_at_chunk(chunk).is_empty():
+		q += 0.15
 	return clampf(q, 0.0, 1.0)
 
 
@@ -143,6 +160,8 @@ func generate_chunk(coord: Vector2i) -> Dictionary:
 	rng.seed = hash(Vector3i(coord.x, coord.y, world_seed))
 
 	var handmade: Array = HANDMADE.get(coord, PLACES.get(coord, {}).get("map", []))
+	if handmade.is_empty() and not town_at_chunk(coord).is_empty():
+		handmade = _town_map(rng)
 	var house := Rect2i()
 	if handmade.is_empty():
 		house = _pick_house_rect(origin, rng)
@@ -216,6 +235,8 @@ func _handmade_tile(ch: String, t: Vector2i, ground: PackedByteArray, i: int, ob
 			ground[i] = Ground.DIRT
 		"r":
 			ground[i] = Ground.ROAD
+		"p":
+			ground[i] = Ground.SIDEWALK
 		_:
 			ground[i] = Ground.GRASS
 
@@ -286,3 +307,122 @@ func _furnish_house(house: Rect2i, objects: Array, rng: RandomNumberGenerator) -
 				used[t] = true
 				objects.append({"type": type, "tile": t})
 				break
+
+
+# --- Villes -------------------------------------------------------------------
+
+## La ville qui couvre ce chunk : {name, center, radius}, ou {} hors ville.
+func town_at_chunk(chunk: Vector2i) -> Dictionary:
+	var cell := Vector2i(floori(float(chunk.x) / TOWN_CELL), floori(float(chunk.y) / TOWN_CELL))
+	# Une ville peut déborder sur les carrés voisins.
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var town := _town_for_cell(cell + Vector2i(dx, dy))
+			if town.is_empty() or HANDMADE.has(chunk):
+				continue
+			var d: Vector2i = chunk - town["center"]
+			if maxi(absi(d.x), absi(d.y)) <= int(town["radius"]):
+				return town
+	return {}
+
+
+func _town_for_cell(cell: Vector2i) -> Dictionary:
+	if _towns.has(cell):
+		return _towns[cell]
+	var town := {}
+	if cell == Vector2i.ZERO:
+		# La ville du départ, autour du supermarché et de l'hôpital.
+		town = {"name": "Saint-Aubin", "center": Vector2i(3, -1), "radius": 2}
+	else:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(Vector3i(cell.x, cell.y, world_seed + 4242))
+		if rng.randf() < 0.55:
+			town = {
+				"name": TOWN_NAMES[rng.randi_range(1, TOWN_NAMES.size() - 1)],
+				"center": cell * TOWN_CELL + Vector2i(rng.randi_range(2, 5), rng.randi_range(2, 5)),
+				"radius": rng.randi_range(1, 3),
+			}
+	_towns[cell] = town
+	return town
+
+
+## Plan ASCII d'un pâté de maisons : rues au nord et à l'ouest, trottoirs,
+## et quatre lots de 6x6 (maison, magasin, immeuble, pharmacie, commissariat,
+## garage, parc ou parking).
+func _town_map(rng: RandomNumberGenerator) -> Array:
+	var size := Iso.CHUNK_SIZE
+	var grid: Array = []
+	for y in size:
+		var row: Array = []
+		for x in size:
+			if x < 2 or y < 2:
+				row.append("r")
+			else:
+				row.append("p")
+		grid.append(row)
+	for lot_y in [3, 10]:
+		for lot_x in [3, 10]:
+			_fill_lot(grid, Vector2i(lot_x, lot_y), _pick_lot(rng), rng)
+	var rows: Array = []
+	for row: Array in grid:
+		rows.append("".join(row))
+	return rows
+
+
+func _pick_lot(rng: RandomNumberGenerator) -> String:
+	var total := 0
+	for k: String in LOT_WEIGHTS:
+		total += int(LOT_WEIGHTS[k])
+	var roll := rng.randi_range(0, total - 1)
+	for k: String in LOT_WEIGHTS:
+		roll -= int(LOT_WEIGHTS[k])
+		if roll < 0:
+			return k
+	return "house"
+
+
+func _fill_lot(grid: Array, at: Vector2i, kind: String, rng: RandomNumberGenerator) -> void:
+	var lot := 6
+	match kind:
+		"park":
+			for y in lot:
+				for x in lot:
+					grid[at.y + y][at.x + x] = "T" if rng.randf() < 0.2 else "g"
+			return
+		"parking":
+			for y in lot:
+				for x in lot:
+					grid[at.y + y][at.x + x] = "V" if rng.randf() < 0.15 else "r"
+			return
+	# Bâtiment : murs, plancher, porte au milieu du mur nord (côté trottoir).
+	for y in lot:
+		for x in lot:
+			var border := x == 0 or y == 0 or x == lot - 1 or y == lot - 1
+			grid[at.y + y][at.x + x] = "#" if border else "."
+	var door_x := at.x + rng.randi_range(2, 3)
+	grid[at.y][door_x] = "."
+	var furniture: Array = []
+	match kind:
+		"house":
+			furniture = ["B", "F", "C"]
+		"shop":
+			furniture = ["S", "S", "S", "S", "C"]
+		"apartment":
+			furniture = ["B", "B", "F", "C", "C"]
+		"pharmacy":
+			furniture = ["M", "M", "M", "C"]
+		"police":
+			furniture = ["L", "L", "C"]
+		"garage":
+			furniture = ["C", "C", "C"]
+	var free: Array = []
+	for y in range(1, lot - 1):
+		for x in range(1, lot - 1):
+			var t := at + Vector2i(x, y)
+			if not (t.x == door_x and t.y == at.y + 1):
+				free.append(t)
+	for item: String in furniture:
+		if free.is_empty():
+			break
+		var t: Vector2i = free.pop_at(rng.randi_range(0, free.size() - 1))
+		grid[t.y][t.x] = item

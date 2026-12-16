@@ -3,12 +3,13 @@
 Jeu mobile (Android) de survie post-apocalyptique en vue isométrique, inspiré de
 Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**.
 
-> État : **version 0.3**. Tous les graphismes sont des formes provisoires
+> État : **version 0.4**. Tous les graphismes sont des formes provisoires
 > dessinées par le code (aucun asset), faciles à remplacer plus tard.
 
 ![Menu](docs/captures/menu.png)
 ![Base de nuit](docs/captures/base_nuit.png)
 ![Pluie](docs/captures/pluie.png)
+![Ville](docs/captures/ville.png)
 
 ## Ce que contient le prototype
 
@@ -31,6 +32,8 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 | Coffres et base | Coffre de 20 cases (construction). Comme dans Palworld, tout ce qui est dans les coffres à moins de ~10 cases compte pour fabriquer et construire, sans le porter sur soi |
 | Météo | Beau temps, pluie, brouillard, orage (éclairs). Pluie et brouillard réduisent la vue des zombies ; être mouillé fatigue plus vite. Le **récupérateur d'eau** se remplit quand il pleut |
 | Chasse et cuisine | Lapins et cerfs s'enfuient quand on approche ; ils donnent de la viande crue (risque d'être malade) à griller au **feu de camp** |
+| Villes | Villes procédurales avec un nom (Saint-Aubin près du départ, puis Montclair, Valbonne...) : rues, trottoirs, maisons, magasins, immeubles, pharmacies, commissariats (armes), garages, parcs et parkings. Plus de zombies et meilleur loot qu'en campagne |
+| Sons | Tous fabriqués par le code : tirs, coups, haches, gémissements de zombies, blessures, craft, construction, porte, montée de niveau, cor de horde, pluie, tonnerre, vent la nuit. **Son : activé/coupé** dans le menu pause (réglage gardé) |
 | Lieux faits main | **Supermarché** (rayons de nourriture), **Hôpital Saint-Jean** (pharmacie), **Base militaire** (casiers d'armes et de munitions, zone la plus dangereuse). Leur nom s'affiche en entrant |
 | Carte | Monde en chunks de 16x16 cases, chargés autour du joueur et déchargés au loin : la carte est virtuellement infinie. Maison de départ faite main + forêts, routes et maisons procédurales |
 | XP | Gagnée en tuant, en fouillant, en coupant du bois ; un point de déblocage par niveau (pour le futur arbre de craft façon ARK) |
@@ -93,10 +96,10 @@ Le préréglage d'export Android est déjà dans `export_presets.cfg`
 ```
 godot --headless --path . res://tests/smoke_test.tscn
 ```
-Lance le jeu sans écran et vérifie 95 points (génération, fouille, combat,
+Lance le jeu sans écran et vérifie 100 points (génération, fouille, combat,
 usure des armes, bois, jour/nuit, mort et réapparition, streaming des chunks,
 craft et déblocages, constructions, tourelle, types de zombies, armes à feu,
-hordes, pillards, faux alliés, coffres de base, météo, chasse, cuisine, lieux,
+hordes, pillards, faux alliés, coffres de base, météo, chasse, cuisine, lieux, villes, sons,
 pause, sauvegarde puis rechargement). Le test utilise son propre fichier et ne
 touche pas à votre sauvegarde.
 Code de sortie 0 = tout est bon.
@@ -111,13 +114,14 @@ scripts/
     item_db.gd          objets et tables de loot (ajouter un objet = une entrée)
     game_time.gd        horloge jour/nuit
     weather.gd          météo et ses effets
+    sfx.gd              sons synthétisés et ambiances
     world_state.gd      ce qui a changé dans le monde (base des sauvegardes et du multi)
     save_manager.gd     sauvegarde JSON (user://saves/partie.json), sauvegarde auto, changement de scène
     progression.gd      XP, niveaux et plans débloqués
     recipes.gd          plans de fabrication et de construction (coûts, niveaux, points)
     events.gd           bus de signaux gameplay -> interface
     input_setup.gd      actions d'entrée
-  world/                iso.gd (maths isométriques), world_gen.gd (génération + plans faits main),
+  world/                iso.gd (maths isométriques), world_gen.gd (génération, villes, plans faits main),
                         chunk*.gd (chunks et leur chargement)
   entities/             player, zombie (types), survivor (pillards, alliés, traîtres), animal (gibier),
                         inventory, survival_stats
@@ -144,6 +148,6 @@ Choix qui préparent la suite :
 
 ## Prochaines étapes possibles
 
-Plus de lieux (villes entières, prison, station-service), plus d'événements (convois, camps de survivants,
+Plus de lieux (prison, station-service, ferme), plus d'événements (convois, camps de survivants,
 otages), compagnons fidèles, véhicules, plusieurs emplacements de sauvegarde,
 pathfinding des zombies, sons, vrais graphismes, puis le coop.

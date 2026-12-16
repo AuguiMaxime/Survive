@@ -102,7 +102,7 @@ func _ready() -> void:
 	await _shot(out_dir + "/10_brouillard.png")
 	Weather.set_state("clear", 5)
 
-	for place: Array in [[Vector2i(2, 0), "11_supermarche"], [Vector2i(3, -3), "12_hopital"], [Vector2i(-6, 5), "13_base_militaire"]]:
+	for place: Array in [[Vector2i(4, 1), "14_ville"], [Vector2i(2, 0), "11_supermarche"], [Vector2i(3, -3), "12_hopital"], [Vector2i(-6, 5), "13_base_militaire"]]:
 		var chunk: Vector2i = place[0]
 		player.global_position = Iso.tile_center(chunk * Iso.CHUNK_SIZE + Vector2i(7, 9))
 		main.chunks.load_around_now(player.global_position)

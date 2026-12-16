@@ -90,6 +90,8 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector2.ZERO
 	var reach := 26.0 * float(data["scale"])
 	if target != null:
+		if state != State.CHASE or randf() < delta * 0.25:
+			Sfx.play("groan_big" if data.get("heavy", false) else "groan", global_position, -4.0, 0.8)
 		state = State.CHASE
 		var to := target.global_position - global_position
 		if to.length() < reach:
@@ -195,6 +197,7 @@ func take_hit(damage: float, attacker: Node2D) -> void:
 func _die(attacker: Node2D) -> void:
 	if attacker is Player or attacker is Structure:
 		Progression.add_xp(int(data["xp"]))
+	Sfx.play("zombie_death", global_position, -3.0, 0.3)
 	if is_boss():
 		Events.toast.emit("Le %s est tombé !" % data["name"])
 	if randf() < float(data["drop_chance"]):

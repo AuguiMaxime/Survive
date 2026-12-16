@@ -214,6 +214,7 @@ func _try_shoot(target: Node2D) -> void:
 	_cooldown = GUN_COOLDOWN * randf_range(0.8, 1.3)
 	_tracer = target.global_position + Vector2(0, -24) - global_position
 	_tracer_time = 0.07
+	Sfx.play("pistol", global_position, -3.0)
 	Events.noise.emit(global_position, 500.0)
 	if randf() > ACCURACY:
 		_tracer += Vector2(randf_range(-30, 30), randf_range(-20, 20))

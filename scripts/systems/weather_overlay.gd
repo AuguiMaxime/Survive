@@ -60,6 +60,7 @@ func _process(delta: float) -> void:
 		if _flash_timer <= 0.0:
 			_flash_timer = randf_range(6.0, 16.0)
 			_flash.color.a = 0.55
+			Sfx.play("thunder")
 	if size == Vector2.ZERO:
 		return
 

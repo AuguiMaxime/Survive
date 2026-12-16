@@ -9,6 +9,7 @@ const COLORS := [
 	Color(0.27, 0.27, 0.29),  # ROAD
 	Color(0.45, 0.35, 0.24),  # FLOOR
 	Color(0.42, 0.34, 0.23),  # DIRT
+	Color(0.46, 0.46, 0.44),  # SIDEWALK
 ]
 
 var coord: Vector2i

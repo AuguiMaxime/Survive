@@ -28,6 +28,7 @@ var _touch_starts := {}
 var _camera: Camera2D
 var _wall_fade_timer := 0.0
 var _last_chunk := Vector2i(1 << 30, 0)
+var _last_town := ""
 
 
 func _ready() -> void:
@@ -138,8 +139,13 @@ func _process(delta: float) -> void:
 	if chunk != _last_chunk:
 		_last_chunk = chunk
 		var place: Dictionary = WorldGen.PLACES.get(chunk, {})
+		var town: Dictionary = gen.town_at_chunk(chunk)
+		var town_name: String = town.get("name", "")
 		if not place.is_empty():
 			Events.toast.emit("Lieu : %s" % place["name"])
+		elif town_name != _last_town and town_name != "":
+			Events.toast.emit("Ville : %s" % town_name)
+		_last_town = town_name
 	_wall_fade_timer -= delta
 	if _wall_fade_timer <= 0.0:
 		_wall_fade_timer = 0.1

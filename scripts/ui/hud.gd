@@ -221,6 +221,7 @@ func _build_pause_menu() -> void:
 	for entry: Array in [
 		["Reprendre", toggle_pause_menu],
 		["Sauvegarder", _on_save_pressed],
+		["Son : activé", _toggle_sound],
 		["Menu principal", SaveManager.go_to_menu],
 	]:
 		var button := Button.new()
@@ -243,6 +244,7 @@ func toggle_pause_menu() -> void:
 	var opening := not _pause_panel.visible
 	if opening:
 		inventory_panel.close_panel()
+		_update_sound_button()
 		craft_panel.hide()
 	_pause_panel.visible = opening
 	get_tree().paused = opening
@@ -250,6 +252,17 @@ func toggle_pause_menu() -> void:
 
 func is_paused() -> bool:
 	return _pause_panel.visible
+
+
+func _toggle_sound() -> void:
+	Sfx.set_muted(not Sfx.muted)
+	_update_sound_button()
+
+
+func _update_sound_button() -> void:
+	for child in _pause_panel.get_child(0).get_children():
+		if child is Button and child.text.begins_with("Son"):
+			child.text = "Son : coupé" if Sfx.muted else "Son : activé"
 
 
 func _on_save_pressed() -> void:

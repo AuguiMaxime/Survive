@@ -103,6 +103,7 @@ func interact(player: Player) -> void:
 		"wood_door":
 			entry["data"]["open"] = not is_open()
 			_apply_door_state()
+			Sfx.play("door", global_position)
 		"workbench":
 			Events.crafting_requested.emit()
 		"chest":
@@ -138,6 +139,7 @@ func _apply_door_state() -> void:
 func take_structure_damage(amount: float, attacker: Node2D = null) -> void:
 	entry["hp"] = float(entry["hp"]) - amount
 	_flash = 0.15
+	Sfx.play("chop", global_position, -6.0, 0.25)
 	if type == "barricade" and attacker is Zombie:
 		attacker.take_hit(SPIKE_DAMAGE, self)
 	if float(entry["hp"]) <= 0.0:
@@ -188,6 +190,7 @@ func _turret_update(delta: float) -> void:
 	_tracer = best.global_position - global_position + Vector2(0, -20)
 	_tracer_time = 0.06
 	best.call("take_hit", TURRET_DAMAGE, self)
+	Sfx.play("turret", global_position, -4.0)
 	Events.noise.emit(global_position, 350.0)
 
 

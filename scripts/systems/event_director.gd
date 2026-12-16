@@ -57,6 +57,7 @@ func start_horde(size: int = -1) -> Array:
 			horde.append(z)
 	var direction: String = DIRECTIONS[int(round(angle / (PI / 2.0))) % 4]
 	Events.toast.emit("Une horde arrive par %s ! (%d zombies)" % [direction, horde.size()])
+	Sfx.play("horde")
 	return horde
 
 

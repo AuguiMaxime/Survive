@@ -23,6 +23,7 @@ func add_xp(amount: int) -> void:
 		level += 1
 		unlock_points += 1
 		leveled_up.emit(level)
+		Sfx.play("levelup")
 		Events.toast.emit("Niveau %d ! +1 point de déblocage" % level)
 	changed.emit()
 

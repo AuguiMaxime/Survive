@@ -160,6 +160,7 @@ func _shoot(weapon: Dictionary) -> void:
 	var ammo_id: String = weapon["ammo"]
 	if inventory.count_of(ammo_id) <= 0:
 		_attack_cd = 0.5
+		Sfx.play("click")
 		Events.toast.emit("Plus de %s !" % ItemDB.get_item(ammo_id)["name"])
 		return
 	var targets := _find_shot_targets(weapon["range"], int(weapon.get("spread", 1)))
@@ -168,6 +169,7 @@ func _shoot(weapon: Dictionary) -> void:
 		return
 	_attack_cd = weapon["cooldown"]
 	inventory.remove_item(ammo_id, 1)
+	Sfx.play("shotgun" if weapon.get("spread", 1) > 1 else "pistol", global_position)
 	_tracers.clear()
 	for target: Node2D in targets:
 		_tracers.append(target.global_position + Vector2(0, -24) - global_position)
@@ -221,12 +223,16 @@ func _can_attack() -> bool:
 func _start_attack(weapon: Dictionary) -> void:
 	_attack_cd = weapon["cooldown"]
 	_swing = 0.18
+	Sfx.play("swing", global_position, -6.0)
 
 
 func _hit(target: Node2D, weapon: Dictionary) -> void:
 	facing = (target.global_position - global_position).normalized()
 	target.call("take_hit", float(weapon["damage"]), self)
-	if not target is TreeObject:
+	if target is TreeObject:
+		Sfx.play("chop", target.global_position)
+	else:
+		Sfx.play("hit", target.global_position)
 		_wear_weapon()
 
 
@@ -266,6 +272,7 @@ func take_damage(amount: float, _attacker: Node2D = null) -> void:
 	if is_dead:
 		return
 	_hit_flash = 0.2
+	Sfx.play("hurt", global_position, -2.0, 0.35)
 	if is_sleeping:
 		wake_up()
 		Events.toast.emit("Vous êtes attaqué !")
@@ -284,6 +291,7 @@ func use_slot(index: int) -> void:
 		"consumable":
 			stats.apply(def["use"])
 			inventory.remove_from(index, 1)
+			Sfx.play("eat")
 			var risk: Dictionary = def.get("risk", {})
 			if not risk.is_empty() and randf() < float(risk["chance"]):
 				var effects := risk.duplicate()

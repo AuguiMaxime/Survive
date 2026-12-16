@@ -127,6 +127,7 @@ func _make_row(id: String) -> Control:
 
 func _on_unlock(id: String) -> void:
 	if Progression.unlock(id):
+		Sfx.play("levelup")
 		Events.toast.emit("Plan débloqué : %s" % Recipes.get_recipe(id)["name"])
 	refresh()
 
@@ -140,6 +141,7 @@ func _on_action(id: String) -> void:
 		build_requested.emit(id)
 		return
 	Recipes.pay(player, id)
+	Sfx.play("craft")
 	var left := player.inventory.add_item(recipe["result"], int(recipe["count"]))
 	Progression.add_xp(3)
 	Events.toast.emit("%s fabriqué(e)%s" % [recipe["name"], " (sac plein, une partie est perdue)" if left > 0 else ""])

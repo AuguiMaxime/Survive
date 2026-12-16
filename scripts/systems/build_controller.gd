@@ -86,6 +86,7 @@ func confirm() -> bool:
 	var recipe := Recipes.get_recipe(recipe_id)
 	Recipes.pay(player, recipe_id)
 	chunks.place_structure(recipe["result"], target)
+	Sfx.play("build", Iso.tile_center(target))
 	Progression.add_xp(5)
 	Events.toast.emit("%s construit(e)" % recipe["name"])
 	if not Recipes.has_resources(player, recipe_id):

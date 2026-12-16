@@ -121,9 +121,9 @@ func _run() -> void:
 	check(night_count > main.director.target_count(), "plus de zombies la nuit")
 
 	print("Mort et réapparition")
-	var bed_pos: Vector2 = WorldState.nearest_bed(player.global_position)
 	player.global_position += Vector2(300, 150)
 	await frames(5)
+	var bed_pos: Vector2 = WorldState.nearest_bed(player.global_position)
 	player.stats.damage(1000.0)
 	await frames(5)
 	check(player.is_dead, "le joueur est mort")
@@ -257,6 +257,10 @@ func _build(player: Player, id: String, taken: Array) -> Structure:
 
 
 func _content_tests(player: Player) -> void:
+	# Terrain dégagé au sud de la maison de départ (hors ville).
+	player.global_position = Iso.tile_center(Vector2i(4, 13))
+	main.chunks.load_around_now(player.global_position)
+	await frames(5)
 	GameTime.minutes = 12.0 * 60.0
 	for z in get_tree().get_nodes_in_group("zombies"):
 		z.queue_free()
@@ -415,6 +419,34 @@ func _content_tests(player: Player) -> void:
 		if o["type"] == "locker":
 			lockers += 1
 	check(lockers >= 6, "casiers militaires (%d)" % lockers)
+
+	print("Villes")
+	var town: Dictionary = gen.town_at_chunk(Vector2i(3, 1))
+	check(town.get("name") == "Saint-Aubin", "la ville de départ existe")
+	var block := gen.generate_chunk(Vector2i(4, 1))
+	var walls := 0
+	var sidewalks := 0
+	for o: Dictionary in block["objects"]:
+		if o["type"] == "wall":
+			walls += 1
+	for g in block["ground"]:
+		if g == WorldGen.Ground.SIDEWALK:
+			sidewalks += 1
+	check(walls > 0 or sidewalks > 0, "pâté de maisons généré (murs %d, trottoirs %d)" % [walls, sidewalks])
+	var towns := 0
+	for cy in range(-3, 4):
+		for cx in range(-3, 4):
+			if not gen._town_for_cell(Vector2i(cx, cy)).is_empty():
+				towns += 1
+	check(towns >= 10, "des villes un peu partout sur la carte (%d sur 49 secteurs)" % towns)
+
+	print("Sons")
+	check(Sfx._streams.size() >= 20, "sons générés (%d)" % Sfx._streams.size())
+	Sfx.play("pistol", player.global_position)
+	Sfx.play("levelup")
+	Sfx.set_muted(true)
+	check(AudioServer.is_bus_mute(0), "couper le son")
+	Sfx.set_muted(false)
 
 	print("Événements")
 	var horde: Array = main.events_director.start_horde(6)

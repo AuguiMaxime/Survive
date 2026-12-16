@@ -205,6 +205,7 @@ func _on_slot_pressed(inv: Inventory, index: int, is_container: bool) -> void:
 		if not is_container and index == player.equipped_index:
 			player.equipped_index = -1
 		if inv.move_slot_to(index, destination):
+			Sfx.play("pickup")
 			if is_container and container is LootContainer:
 				Progression.add_xp(1)
 		else:

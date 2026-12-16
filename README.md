@@ -1,0 +1,125 @@
+# Survive
+
+Jeu mobile (Android) de survie post-apocalyptique en vue isométrique, inspiré de
+Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**.
+
+> État : **prototype 0.1**. Tous les graphismes sont des formes provisoires
+> dessinées par le code (aucun asset), faciles à remplacer plus tard.
+
+![Départ](docs/captures/depart.png)
+
+## Ce que contient le prototype
+
+| Système | Détail |
+|---|---|
+| Vue isométrique | Cases 64x32, tri en profondeur automatique, murs transparents quand ils cachent le joueur |
+| Contrôles mobiles | Joystick flottant au pouce gauche, bouton **Frapper** (maintenir = frappes répétées, visée automatique façon MOBA), bouton **Sac**, tap sur un objet du décor = le joueur y va et l'utilise |
+| Jauges | Santé, faim, soif, énergie (fatigue). Faim ou soif à zéro = perte de santé ; régénération si bien nourri |
+| Inventaire en cases | 20 cases, piles, armes avec durabilité, consommer / équiper / jeter |
+| Loot | Caisses, frigos, épaves de voiture ; contenu tiré au sort selon la qualité de la zone (meilleur loin du départ) |
+| Bois | Frapper ou toucher un arbre donne du bois ; l'arbre tombe au 3e coup et reste coupé |
+| Zombies | Type « Rôdeur » : erre, repère le joueur, le poursuit, contourne les obstacles simples, frappe |
+| Jour / nuit | 1 h de jeu = 40 s. La nuit : plus sombre, lampe autour du joueur, zombies plus nombreux, rapides et attentifs |
+| Sommeil | Toucher un lit pour dormir (le temps s'accélère), impossible si des zombies sont proches |
+| Mort | Réapparition au lit le plus proche ; tout l'inventaire reste sur votre cadavre, qu'on peut aller fouiller |
+| Carte | Monde en chunks de 16x16 cases, chargés autour du joueur et déchargés au loin : la carte est virtuellement infinie. Maison de départ faite main + forêts, routes et maisons procédurales |
+| XP | Gagnée en tuant, en fouillant, en coupant du bois ; un point de déblocage par niveau (pour le futur arbre de craft façon ARK) |
+
+## Ouvrir le projet (Windows, dossier `D:\The forest`)
+
+1. Installer **Git** si besoin, puis dans un terminal :
+   ```
+   cd "D:\The forest"
+   git clone https://github.com/AuguiMaxime/Survive.git
+   cd Survive
+   git checkout prototype-v0.1
+   ```
+   (Après la fusion de la PR, `git checkout main` suffit.)
+2. Lancer **Godot 4.7.2**, cliquer sur **Importer**, choisir
+   `D:\The forest\Survive\project.godot`, puis **Importer et modifier**.
+3. Appuyer sur **F5** (ou le bouton ▶) pour jouer sur PC.
+
+### Contrôles sur PC (pour tester)
+
+- **ZQSD** ou flèches : se déplacer (ou cliquer-glisser dans la moitié gauche : joystick)
+- **Espace** ou clic maintenu sur **Frapper** : attaquer
+- **I** / **Tab** ou bouton **Sac** : inventaire
+- **Clic** sur une caisse, un frigo, un arbre, un lit : y aller et l'utiliser
+
+## Tester sur un téléphone Android
+
+À faire une seule fois :
+
+1. Installer **OpenJDK 17** (par ex. Eclipse Temurin 17) et **Android Studio**
+   (il installe le SDK Android : SDK Platform-Tools, Build-Tools, et une
+   plateforme Android récente).
+2. Dans Godot : **Éditeur > Paramètres de l'éditeur > Export > Android**, renseigner
+   *Java SDK Path* (dossier du JDK 17) et *Android SDK Path*
+   (souvent `C:\Users\<vous>\AppData\Local\Android\Sdk`). Godot crée tout seul
+   un keystore de debug.
+3. **Éditeur > Gérer les modèles d'export > Télécharger et installer**
+   (modèles 4.7.2).
+4. Sur le téléphone : activer les **Options pour les développeurs** (taper 7 fois
+   sur « Numéro de build »), puis le **Débogage USB**. Brancher le téléphone en USB
+   et accepter l'autorisation.
+
+Ensuite :
+
+- **Déploiement en un clic** : l'icône Android apparaît en haut à droite de
+  l'éditeur, cliquer dessus installe et lance le jeu sur le téléphone.
+- Ou **Projet > Exporter... > Android > Exporter le projet** pour produire
+  `build/Survive.apk`, à copier et installer sur le téléphone.
+
+Le préréglage d'export Android est déjà dans `export_presets.cfg`
+(paquet `com.auguimaxime.survive`, arm64, plein écran, paysage).
+
+## Tests automatiques
+
+```
+godot --headless --path . res://tests/smoke_test.tscn
+```
+Lance le jeu sans écran et vérifie 29 points (génération, fouille, combat,
+usure des armes, bois, jour/nuit, mort et réapparition, streaming des chunks).
+Code de sortie 0 = tout est bon.
+`tests/screenshot.tscn` produit les captures de `docs/captures`.
+
+## Architecture
+
+```
+scripts/
+  main.gd               point d'entrée : assemble monde, joueur, interface ; taps ; mort/réapparition
+  autoload/             singletons globaux
+    item_db.gd          objets et tables de loot (ajouter un objet = une entrée)
+    game_time.gd        horloge jour/nuit
+    world_state.gd      ce qui a changé dans le monde (base des sauvegardes et du multi)
+    progression.gd      XP et niveaux
+    events.gd           bus de signaux gameplay -> interface
+    input_setup.gd      actions d'entrée
+  world/                iso.gd (maths isométriques), world_gen.gd (génération + plans faits main),
+                        chunk*.gd (chunks et leur chargement)
+  entities/             player, zombie, inventory, survival_stats
+  objects/              mur, arbre, lit, conteneur
+  systems/              zombie_director (apparitions), player_controller (entrées -> joueur)
+  ui/                   hud, joystick tactile, boutons, inventaire
+```
+
+Choix qui préparent la suite :
+
+- **Monde géant** : rien n'est stocké tant qu'on n'y touche pas ; un chunk se
+  régénère à l'identique depuis la graine, puis `WorldState` applique les
+  modifications (arbres coupés, conteneurs fouillés). Sauvegarder = écrire
+  `WorldState` + le joueur.
+- **Fait main + procédural** : un chunk peut être dessiné à la main en ASCII
+  dans `WorldGen.HANDMADE` (villes, lieux importants), le reste est généré.
+- **Coop plus tard** : le `Player` ne lit jamais le clavier/l'écran ; un
+  `PlayerController` lui donne des ordres. Les zombies ciblent n'importe quel
+  nœud du groupe `players`. Un joueur réseau = un autre contrôleur.
+- **Contenu en données** : objets, tables de loot et types de zombies sont des
+  dictionnaires, pour ajouter coureurs, tanks, boss sans nouveau code de base.
+
+## Prochaines étapes possibles
+
+Craft et établi, construction (murs, portes, barricades, feu de camp, tourelles),
+arbre de déblocage par XP, nouveaux zombies (coureur, tank, boss) liés à la
+qualité des zones, hordes et événements (survivants hostiles, faux alliés),
+armes à feu, sauvegarde, pathfinding des zombies, vrais graphismes.

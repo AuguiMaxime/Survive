@@ -1,0 +1,160 @@
+extends Node2D
+## Point d'entrée : construit le monde, le joueur et l'interface, puis relie
+## les systèmes entre eux (taps, mort et réapparition, jour/nuit).
+
+## Case de départ, à côté du lit de la maison de départ (chunk fait main 0,0).
+const START_TILE := Vector2i(7, 6)
+const NIGHT_COLOR := Color(0.16, 0.18, 0.32)
+const TAP_MAX_MOVE := 24.0
+const TAP_RADIUS := 48.0
+const RESPAWN_DELAY := 3.0
+## Les murs devant le joueur deviennent transparents pour qu'il reste visible.
+const WALL_FADE_RADIUS := 110.0
+const WALL_FADE_ALPHA := 0.35
+
+var gen: WorldGen
+var entities: Node2D
+var chunks: ChunkManager
+var player: Player
+var controller: PlayerController
+var director: ZombieDirector
+var hud: Hud
+var day_night: CanvasModulate
+
+var _touch_starts := {}
+var _camera: Camera2D
+var _wall_fade_timer := 0.0
+
+
+func _ready() -> void:
+	gen = WorldGen.new(WorldState.world_seed)
+
+	day_night = CanvasModulate.new()
+	add_child(day_night)
+
+	# Tout ce qui doit être trié en profondeur (iso) vit sous ce nœud.
+	entities = Node2D.new()
+	entities.name = "Entities"
+	entities.y_sort_enabled = true
+	add_child(entities)
+
+	chunks = ChunkManager.new()
+	chunks.name = "Chunks"
+	entities.add_child(chunks)
+
+	player = Player.new()
+	player.name = "Player"
+	player.position = Iso.tile_center(START_TILE)
+	entities.add_child(player)
+
+	_camera = Camera2D.new()
+	_camera.zoom = Vector2(1.2, 1.2)
+	_camera.position_smoothing_enabled = true
+	_camera.position_smoothing_speed = 8.0
+	player.add_child(_camera)
+	_camera.make_current()
+	_camera.reset_smoothing()
+
+	chunks.setup(gen, player)
+	chunks.load_around_now(player.global_position)
+
+	director = ZombieDirector.new()
+	director.name = "ZombieDirector"
+	director.setup(player, chunks, entities)
+	add_child(director)
+
+	hud = Hud.new()
+	hud.name = "Hud"
+	add_child(hud)
+	hud.setup(player)
+
+	controller = PlayerController.new()
+	controller.name = "PlayerController"
+	controller.setup(player, hud.joystick)
+	add_child(controller)
+
+	player.died.connect(_on_player_died)
+	Events.toast.emit("Survivez. Fouillez la maison, coupez du bois.")
+
+
+func _process(delta: float) -> void:
+	var daylight := GameTime.daylight()
+	day_night.color = NIGHT_COLOR.lerp(Color.WHITE, daylight)
+	player.set_light_strength(1.0 - daylight)
+	_wall_fade_timer -= delta
+	if _wall_fade_timer <= 0.0:
+		_wall_fade_timer = 0.1
+		_update_wall_fade()
+
+
+func _update_wall_fade() -> void:
+	var p := player.global_position
+	for wall: Node2D in get_tree().get_nodes_in_group("walls"):
+		var offset := wall.global_position - p
+		var hides_player := offset.y > 0.0 and offset.y < WALL_FADE_RADIUS and absf(offset.x) < WALL_FADE_RADIUS
+		wall.modulate.a = WALL_FADE_ALPHA if hides_player else 1.0
+
+
+# --- Taps sur le décor -------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event is InputEventScreenTouch:
+		return
+	var touch := event as InputEventScreenTouch
+	if touch.pressed:
+		_touch_starts[touch.index] = touch.position
+	elif _touch_starts.has(touch.index):
+		var start: Vector2 = _touch_starts[touch.index]
+		_touch_starts.erase(touch.index)
+		if start.distance_to(touch.position) < TAP_MAX_MOVE and not hud.blocks_point(touch.position):
+			on_world_tap(touch.position)
+
+
+func screen_to_world(screen_pos: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform().affine_inverse() * screen_pos
+
+
+func on_world_tap(screen_pos: Vector2) -> void:
+	if player.is_dead or player.is_sleeping:
+		return
+	var target := find_interactable_near(screen_to_world(screen_pos))
+	if target != null:
+		player.set_interact_target(target)
+
+
+## Objet interactif le plus proche d'un point du monde. On teste le pied et le
+## haut de l'objet, car les objets sont dessinés au-dessus de leur case.
+func find_interactable_near(world_pos: Vector2) -> Node2D:
+	var best: Node2D = null
+	var best_dist := TAP_RADIUS
+	for node: Node2D in get_tree().get_nodes_in_group("interactable"):
+		var d := minf(node.global_position.distance_to(world_pos),
+			(node.global_position + Vector2(0, -32)).distance_to(world_pos))
+		if d < best_dist:
+			best_dist = d
+			best = node
+	return best
+
+
+# --- Mort et réapparition -------------------------------------------------------
+
+func _on_player_died() -> void:
+	var items := player.inventory.take_all()
+	if not items.is_empty():
+		var corpse := LootContainer.new()
+		corpse.kind = "corpse"
+		corpse.object_id = "corpse_%d" % Time.get_ticks_usec()
+		corpse.preset_items = items
+		corpse.position = player.global_position
+		entities.add_child(corpse)
+	await get_tree().create_timer(RESPAWN_DELAY).timeout
+	respawn_player()
+
+
+func respawn_player() -> void:
+	var bed: Variant = WorldState.nearest_bed(player.global_position)
+	var pos: Vector2 = bed if bed != null else Iso.tile_center(START_TILE)
+	chunks.load_around_now(pos)
+	director.clear_near(pos, 500.0)
+	player.respawn_at(pos)
+	_camera.reset_smoothing()

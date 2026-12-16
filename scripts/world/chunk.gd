@@ -1,0 +1,59 @@
+class_name Chunk
+extends Node2D
+## Un morceau de carte de 16x16 cases : son sol et ses objets.
+## Les objets retirés (arbres coupés...) sont filtrés via WorldState.
+
+var coord: Vector2i
+var ground: PackedByteArray
+var blocked: Dictionary
+var quality := 0.0
+
+
+func build(data: Dictionary) -> void:
+	y_sort_enabled = true
+	coord = data["coord"]
+	ground = data["ground"]
+	blocked = data["blocked"]
+	quality = data["quality"]
+
+	var ground_node := ChunkGround.new()
+	ground_node.setup(coord, ground)
+	add_child(ground_node)
+
+	for o: Dictionary in data["objects"]:
+		if WorldState.is_removed(o["id"]):
+			continue
+		var node := _make_object(o)
+		if node != null:
+			node.position = Iso.tile_center(o["tile"])
+			add_child(node)
+
+
+func _make_object(o: Dictionary) -> Node2D:
+	match o["type"]:
+		"wall":
+			return WallBlock.new()
+		"tree":
+			var tree := TreeObject.new()
+			tree.object_id = o["id"]
+			return tree
+		"bed":
+			var bed := Bed.new()
+			bed.object_id = o["id"]
+			return bed
+		"crate", "fridge", "car":
+			var box := LootContainer.new()
+			box.object_id = o["id"]
+			box.kind = o["type"]
+			box.quality = quality
+			return box
+	return null
+
+
+func get_ground(t: Vector2i) -> int:
+	var local := t - coord * Iso.CHUNK_SIZE
+	return ground[local.y * Iso.CHUNK_SIZE + local.x]
+
+
+func is_walkable_tile(t: Vector2i) -> bool:
+	return not blocked.has(t)

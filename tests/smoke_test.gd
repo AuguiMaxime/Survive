@@ -257,11 +257,33 @@ func _build(player: Player, id: String, taken: Array) -> Structure:
 
 
 func _content_tests(player: Player) -> void:
+	print("Recherche de chemin")
+	GameTime.minutes = 12.0 * 60.0
+	for z in get_tree().get_nodes_in_group("zombies"):
+		z.queue_free()
+	player.global_position = Iso.tile_center(Vector2i(6, 5))
+	main.chunks.load_around_now(player.global_position)
+	await frames(30)
+	main.pathfinder.rebuild()
+	var path: PackedVector2Array = main.pathfinder.find_path(Iso.tile_center(Vector2i(7, 0)), player.global_position)
+	check(path.size() > 10, "un chemin contourne la maison jusqu'à la porte (%d cases)" % path.size())
+	var walker: Zombie = main.director.spawn_at(Iso.tile_center(Vector2i(7, 0)), "runner")
+	walker.hunt(player)
+	var hp_start := player.stats.health
+	for i in 20:
+		await frames(30)
+		if not is_instance_valid(walker) or walker.global_position.distance_to(player.global_position) < 40.0:
+			break
+	check(is_instance_valid(walker) and walker.global_position.distance_to(player.global_position) < 40.0, "le zombie passe par la porte pour atteindre le joueur")
+	if is_instance_valid(walker):
+		walker.queue_free()
+	player.stats.health = hp_start
+	await frames(2)
+
 	# Terrain dégagé au sud de la maison de départ (hors ville).
 	player.global_position = Iso.tile_center(Vector2i(4, 13))
 	main.chunks.load_around_now(player.global_position)
 	await frames(5)
-	GameTime.minutes = 12.0 * 60.0
 	for z in get_tree().get_nodes_in_group("zombies"):
 		z.queue_free()
 	await frames(2)

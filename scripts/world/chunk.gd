@@ -65,6 +65,13 @@ func get_ground(t: Vector2i) -> int:
 	return ground[local.y * Iso.CHUNK_SIZE + local.x]
 
 
+func is_passable_tile(t: Vector2i) -> bool:
+	if blocked.has(t) and not WorldState.is_removed(blocked[t]):
+		return false
+	var entry := WorldState.structure_at(t)
+	return entry.is_empty() or not Structure.entry_blocks(entry)
+
+
 func is_walkable_tile(t: Vector2i) -> bool:
 	if blocked.has(t) and not WorldState.is_removed(blocked[t]):
 		return false

@@ -12,3 +12,5 @@ signal noise(pos: Vector2, radius: float)
 signal crafting_requested
 ## Afficher un dialogue à choix : options = [[texte, Callable], ...].
 signal dialog_requested(text: String, options: Array)
+## Un passage s'ouvre ou se ferme (porte...) : les chemins sont à recalculer.
+signal terrain_changed

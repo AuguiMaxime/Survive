@@ -35,6 +35,14 @@ var _light: PointLight2D
 var inventory: Inventory
 
 
+## Une construction (même déchargée) bloque-t-elle le passage ?
+static func entry_blocks(structure_entry: Dictionary) -> bool:
+	var structure_type: String = structure_entry["type"]
+	if not TYPES[structure_type]["blocks"]:
+		return false
+	return not (structure_type == "wood_door" and bool(structure_entry["data"].get("open", false)))
+
+
 static func max_hp(structure_type: String) -> float:
 	return TYPES[structure_type]["hp"]
 
@@ -103,6 +111,7 @@ func interact(player: Player) -> void:
 		"wood_door":
 			entry["data"]["open"] = not is_open()
 			_apply_door_state()
+			Events.terrain_changed.emit()
 			Sfx.play("door", global_position)
 		"workbench":
 			Events.crafting_requested.emit()

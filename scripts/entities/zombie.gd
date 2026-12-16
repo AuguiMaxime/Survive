@@ -48,6 +48,10 @@ var _stuck_time := 0.0
 var _sidestep := Vector2.ZERO
 var _sidestep_time := 0.0
 var _anim := 0.0
+var _path := PackedVector2Array()
+var _repath_timer := 0.0
+var _los_timer := 0.0
+var _has_los := true
 
 
 func setup(zombie_type: String) -> void:
@@ -99,7 +103,7 @@ func _physics_process(delta: float) -> void:
 				_attack_cd = data["attack_cooldown"]
 				target.call("take_damage", float(data["damage"]))
 		else:
-			dir = to.normalized()
+			dir = _chase_direction(to, delta)
 	elif state == State.INVESTIGATE:
 		var to := _investigate - global_position
 		if to.length() < 30.0:
@@ -122,6 +126,29 @@ func _physics_process(delta: float) -> void:
 	_attack_blocking_structure()
 	_check_stuck(before, dir, speed, delta)
 	queue_redraw()
+
+
+## Ligne droite si on voit la cible, sinon on suit un chemin A* qui contourne
+## les murs. S'il n'existe aucun chemin (base fermée), on fonce et on casse.
+func _chase_direction(to: Vector2, delta: float) -> Vector2:
+	_los_timer -= delta
+	if _los_timer <= 0.0:
+		_los_timer = randf_range(0.25, 0.4)
+		var query := PhysicsRayQueryParameters2D.create(global_position, target.global_position, 1)
+		_has_los = get_world_2d().direct_space_state.intersect_ray(query).is_empty()
+	if _has_los:
+		_path.clear()
+		return to.normalized()
+	_repath_timer -= delta
+	var finder := Pathfinder.instance
+	if (_path.is_empty() or _repath_timer <= 0.0) and finder != null and finder.can_search():
+		_repath_timer = randf_range(0.8, 1.2)
+		_path = finder.find_path(global_position, target.global_position)
+	while not _path.is_empty() and global_position.distance_to(_path[0]) < 14.0:
+		_path.remove_at(0)
+	if _path.is_empty():
+		return to.normalized()
+	return (_path[0] - global_position).normalized()
 
 
 func _update_target() -> void:

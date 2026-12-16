@@ -4,6 +4,8 @@ extends Node2D
 ## Un seul chunk est construit par image pour éviter les saccades.
 ## La carte est donc virtuellement infinie et seule une petite zone est en mémoire.
 
+signal chunks_changed
+
 const LOAD_RADIUS := 2
 const UNLOAD_RADIUS := 3
 
@@ -52,6 +54,7 @@ func _refresh(center: Vector2i) -> void:
 		if _chebyshev(c, center) > UNLOAD_RADIUS:
 			_chunks[c].queue_free()
 			_chunks.erase(c)
+			chunks_changed.emit()
 	_queue.clear()
 	for y in range(center.y - LOAD_RADIUS, center.y + LOAD_RADIUS + 1):
 		for x in range(center.x - LOAD_RADIUS, center.x + LOAD_RADIUS + 1):
@@ -68,6 +71,7 @@ func _load(c: Vector2i) -> void:
 	add_child(chunk)
 	chunk.build(gen.generate_chunk(c))
 	_chunks[c] = chunk
+	chunks_changed.emit()
 
 
 func _chebyshev(a: Vector2i, b: Vector2i) -> int:
@@ -89,6 +93,24 @@ func place_structure(type: String, tile: Vector2i) -> Structure:
 func can_build_at(tile: Vector2i) -> bool:
 	var chunk := get_chunk_at_tile(tile)
 	return chunk != null and chunk.is_walkable_tile(tile)
+
+
+## Rectangle (en cases) qui couvre tous les chunks chargés.
+func loaded_tile_rect() -> Rect2i:
+	if _chunks.is_empty():
+		return Rect2i()
+	var lo := Vector2i(1 << 30, 1 << 30)
+	var hi := Vector2i(-(1 << 30), -(1 << 30))
+	for c: Vector2i in _chunks:
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+	return Rect2i(lo * Iso.CHUNK_SIZE, (hi - lo + Vector2i.ONE) * Iso.CHUNK_SIZE)
+
+
+## Vrai si on peut marcher sur la case (porte ouverte, lit, feu : oui).
+func is_passable_tile(t: Vector2i) -> bool:
+	var chunk := get_chunk_at_tile(t)
+	return chunk != null and chunk.is_passable_tile(t)
 
 
 func loaded_count() -> int:

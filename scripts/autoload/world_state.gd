@@ -4,6 +4,9 @@ extends Node
 ## ces différences. C'est la base des sauvegardes et du futur multijoueur
 ## (l'hôte n'aura qu'à synchroniser ces données).
 
+## Le terrain a changé (arbre coupé, construction posée ou détruite).
+signal changed
+
 var world_seed := 1337
 ## id d'objet -> true (arbres coupés, objets détruits...)
 var removed_objects := {}
@@ -43,6 +46,7 @@ func is_removed(id: String) -> bool:
 
 func mark_removed(id: String) -> void:
 	removed_objects[id] = true
+	changed.emit()
 
 
 func get_container(id: String) -> Inventory:
@@ -90,6 +94,7 @@ func add_structure(type: String, tile: Vector2i, hp: float) -> Dictionary:
 		structures[key] = {}
 	var entry := {"id": new_id("s"), "type": type, "tile": tile, "hp": hp, "data": {}}
 	structures[key][entry["id"]] = entry
+	changed.emit()
 	return entry
 
 
@@ -100,6 +105,7 @@ func remove_structure(id: String, tile: Vector2i) -> void:
 		if structures[key].is_empty():
 			structures.erase(key)
 	beds.erase(id)
+	changed.emit()
 
 
 func structures_in_chunk(chunk: Vector2i) -> Array:

@@ -22,6 +22,7 @@ var director: ZombieDirector
 var hud: Hud
 var day_night: CanvasModulate
 var build: BuildController
+var pathfinder: Pathfinder
 var events_director: EventDirector
 
 var _touch_starts := {}
@@ -66,6 +67,12 @@ func _ready() -> void:
 
 	chunks.setup(gen, player)
 	chunks.load_around_now(player.global_position)
+
+	pathfinder = Pathfinder.new()
+	pathfinder.name = "Pathfinder"
+	add_child(pathfinder)
+	pathfinder.setup(chunks)
+	pathfinder.rebuild()
 
 	director = ZombieDirector.new()
 	director.name = "ZombieDirector"

@@ -178,6 +178,12 @@ func _run() -> void:
 	check(SaveManager.save_game(), "sauvegarde écrite")
 	check(SaveManager.has_save(), "fichier de sauvegarde présent")
 	check(SaveManager.save_summary().get("day") == 3, "résumé pour le menu (jour 3)")
+	var test_path := SaveManager.save_path
+	check(SaveManager.save_summary(test_path).get("level", 0) >= 1, "résumé lu par chemin (menu)")
+	check(SaveManager.slot_path(1) != SaveManager.slot_path(2) and SaveManager.SLOT_COUNT == 3, "3 emplacements distincts")
+	SaveManager.select_slot(9)
+	check(SaveManager.current_slot == 3 and SaveManager.save_path == SaveManager.slot_path(3), "choix d'emplacement borné")
+	SaveManager.save_path = test_path
 	main.queue_free()
 	await frames(2)
 	SaveManager.new_game(1)

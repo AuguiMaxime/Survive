@@ -1,8 +1,10 @@
 extends Control
-## Menu principal : Continuer (si une sauvegarde existe), Nouvelle partie, Quitter.
+## Menu principal : 3 emplacements de sauvegarde (Jouer / Nouvelle / Effacer), Quitter.
 
-var _continue_button: Button
+var _slots_box: VBoxContainer
 var _confirm_panel: PanelContainer
+var _confirm_label: Label
+var _confirm_action: Callable
 
 
 func _ready() -> void:
@@ -18,13 +20,13 @@ func _ready() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", 12)
 	center.add_child(box)
 
 	var title := Label.new()
 	title.text = "SURVIVE"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 72)
+	title.add_theme_font_size_override("font_size", 64)
 	title.add_theme_color_override("font_color", Color(0.75, 0.85, 0.6))
 	box.add_child(title)
 	var subtitle := Label.new()
@@ -32,17 +34,16 @@ func _ready() -> void:
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
 	box.add_child(subtitle)
-	box.add_child(Control.new())  # espace
 
-	var summary := SaveManager.save_summary()
-	_continue_button = _add_button(box, "Continuer", _on_continue)
-	if summary.is_empty():
-		_continue_button.disabled = true
-	else:
-		_continue_button.text = "Continuer  (Jour %d · Niveau %d)" % [summary["day"], summary["level"]]
-	_add_button(box, "Nouvelle partie", _on_new_game)
+	_slots_box = VBoxContainer.new()
+	_slots_box.add_theme_constant_override("separation", 10)
+	box.add_child(_slots_box)
+	_refresh_slots()
+
 	if OS.get_name() != "Web":
-		_add_button(box, "Quitter", func() -> void: get_tree().quit())
+		var quit := _add_button(box, "Quitter", func() -> void: get_tree().quit())
+		quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		quit.custom_minimum_size = Vector2(260, 60)
 
 	var version := Label.new()
 	version.text = "v%s" % ProjectSettings.get_setting("application/config/version", "")
@@ -53,6 +54,56 @@ func _ready() -> void:
 	add_child(version)
 
 	_build_confirm()
+
+
+## Une ligne par emplacement : résumé + boutons.
+func _refresh_slots() -> void:
+	for child in _slots_box.get_children():
+		child.queue_free()
+	for slot in range(1, SaveManager.SLOT_COUNT + 1):
+		var path := SaveManager.slot_path(slot)
+		var summary := SaveManager.save_summary(path)
+		var panel := PanelContainer.new()
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.13, 0.16, 0.13, 0.95)
+		style.set_corner_radius_all(8)
+		style.set_content_margin_all(10)
+		panel.add_theme_stylebox_override("panel", style)
+		_slots_box.add_child(panel)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		panel.add_child(row)
+		var label := Label.new()
+		label.custom_minimum_size = Vector2(380, 0)
+		label.add_theme_font_size_override("font_size", 20)
+		if summary.is_empty():
+			label.text = "Emplacement %d\n— vide —" % slot
+			label.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
+		else:
+			label.text = "Emplacement %d\nJour %d · Niveau %d · %s" % [
+				slot, summary["day"], summary["level"], _format_date(str(summary["saved_at"]))]
+		row.add_child(label)
+		if not summary.is_empty():
+			_add_small(row, "Jouer", _on_play.bind(slot))
+		_add_small(row, "Nouvelle", _on_new_game.bind(slot, not summary.is_empty()))
+		if not summary.is_empty():
+			_add_small(row, "Effacer", _on_delete.bind(slot))
+
+
+func _format_date(iso: String) -> String:
+	# "2026-12-16 14:05:33" -> "16/12 14:05"
+	if iso.length() < 16:
+		return iso
+	return "%s/%s %s" % [iso.substr(8, 2), iso.substr(5, 2), iso.substr(11, 5)]
+
+
+func _add_small(parent: Control, text: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = "  %s  " % text
+	button.custom_minimum_size = Vector2(120, 64)
+	button.pressed.connect(callback)
+	parent.add_child(button)
+	return button
 
 
 func _add_button(parent: Control, text: String, callback: Callable) -> Button:
@@ -79,18 +130,19 @@ func _build_confirm() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	_confirm_panel.add_child(box)
-	var label := Label.new()
-	label.text = "Commencer une nouvelle partie ?\nLa partie en cours sera effacée."
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(label)
+	_confirm_label = Label.new()
+	_confirm_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_confirm_label)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 16)
 	box.add_child(row)
 	var yes := Button.new()
-	yes.text = "  Oui, recommencer  "
-	yes.custom_minimum_size = Vector2(0, 60)
-	yes.pressed.connect(_start_new_game)
+	yes.text = "  Oui  "
+	yes.custom_minimum_size = Vector2(140, 60)
+	yes.pressed.connect(func() -> void:
+		_confirm_panel.hide()
+		_confirm_action.call())
 	row.add_child(yes)
 	var no := Button.new()
 	no.text = "  Annuler  "
@@ -100,22 +152,40 @@ func _build_confirm() -> void:
 	_confirm_panel.hide()
 
 
-func _on_continue() -> void:
+func _ask(text: String, action: Callable) -> void:
+	_confirm_label.text = text
+	_confirm_action = action
+	_confirm_panel.show()
+
+
+func _on_play(slot: int) -> void:
+	SaveManager.select_slot(slot)
 	if SaveManager.load_game():
 		SaveManager.start_game()
 	else:
-		_continue_button.disabled = true
-		_continue_button.text = "Sauvegarde illisible"
+		_ask("Sauvegarde illisible.\nL'effacer ?", _delete_slot.bind(slot))
 
 
-func _on_new_game() -> void:
-	if SaveManager.has_save():
-		_confirm_panel.show()
+func _on_new_game(slot: int, occupied: bool) -> void:
+	if occupied:
+		_ask("Nouvelle partie dans l'emplacement %d ?\nLa partie qui s'y trouve sera effacée." % slot,
+			_start_new_game.bind(slot))
 	else:
-		_start_new_game()
+		_start_new_game(slot)
 
 
-func _start_new_game() -> void:
+func _on_delete(slot: int) -> void:
+	_ask("Effacer l'emplacement %d ?\nC'est définitif." % slot, _delete_slot.bind(slot))
+
+
+func _delete_slot(slot: int) -> void:
+	SaveManager.select_slot(slot)
+	SaveManager.delete_save()
+	_refresh_slots()
+
+
+func _start_new_game(slot: int) -> void:
+	SaveManager.select_slot(slot)
 	SaveManager.delete_save()
 	SaveManager.new_game()
 	SaveManager.start_game()

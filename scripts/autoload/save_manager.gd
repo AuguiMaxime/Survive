@@ -1,5 +1,5 @@
 extends Node
-## Sauvegarde et chargement de la partie (un emplacement, fichier JSON).
+## Sauvegarde et chargement de la partie (3 emplacements, fichiers JSON).
 ## Sauvegarde automatique : toutes les minutes, au réveil, quand l'appli passe
 ## en arrière-plan (bouton accueil sur Android) et à la fermeture.
 
@@ -10,7 +10,12 @@ const AUTOSAVE_INTERVAL := 60.0
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const GAME_SCENE := "res://scenes/game.tscn"
 
-var save_path := "user://saves/partie.json"
+const SLOT_COUNT := 3
+const OLD_SAVE_PATH := "user://saves/partie.json"
+
+## Emplacement choisi dans le menu (1 à SLOT_COUNT).
+var current_slot := 1
+var save_path := slot_path(1)
 ## Partie en cours (enregistrée par la scène de jeu).
 var game: Node = null
 ## Données du joueur chargées, appliquées par la scène de jeu à son démarrage.
@@ -19,13 +24,32 @@ var pending_player: Dictionary = {}
 var _autosave_timer := AUTOSAVE_INTERVAL
 
 
-func has_save() -> bool:
-	return FileAccess.file_exists(save_path)
+func _ready() -> void:
+	_migrate_old_save()
+
+
+static func slot_path(slot: int) -> String:
+	return "user://saves/partie_%d.json" % slot
+
+
+func select_slot(slot: int) -> void:
+	current_slot = clampi(slot, 1, SLOT_COUNT)
+	save_path = slot_path(current_slot)
+
+
+## L'ancienne sauvegarde unique (v0.4 et avant) devient l'emplacement 1.
+func _migrate_old_save() -> void:
+	if FileAccess.file_exists(OLD_SAVE_PATH) and not FileAccess.file_exists(slot_path(1)):
+		DirAccess.rename_absolute(OLD_SAVE_PATH, slot_path(1))
+
+
+func has_save(path: String = "") -> bool:
+	return FileAccess.file_exists(path if path != "" else save_path)
 
 
 ## Résumé affiché dans le menu : {day, level, saved_at} ou {} sans sauvegarde.
-func save_summary() -> Dictionary:
-	var data := _read()
+func save_summary(path: String = "") -> Dictionary:
+	var data := _read(path if path != "" else save_path)
 	if data.is_empty():
 		return {}
 	return {
@@ -47,7 +71,7 @@ func new_game(seed_value: int = -1) -> void:
 
 ## Charge la sauvegarde dans les singletons. Faux si absente ou illisible.
 func load_game() -> bool:
-	var data := _read()
+	var data := _read(save_path)
 	if data.is_empty():
 		return false
 	WorldState.from_data(data.get("world", {}))
@@ -98,13 +122,13 @@ func delete_save() -> void:
 		DirAccess.remove_absolute(save_path)
 
 
-func _read() -> Dictionary:
-	if not has_save():
+func _read(path: String) -> Dictionary:
+	if not has_save(path):
 		return {}
-	var text := FileAccess.get_file_as_string(save_path)
+	var text := FileAccess.get_file_as_string(path)
 	var parsed: Variant = JSON.parse_string(text)
 	if not parsed is Dictionary or int(parsed.get("version", 0)) > SAVE_VERSION:
-		push_warning("Sauvegarde illisible ou trop récente : %s" % save_path)
+		push_warning("Sauvegarde illisible ou trop récente : %s" % path)
 		return {}
 	return parsed
 

@@ -11,6 +11,64 @@ var removed_objects := {}
 var containers := {}
 ## id de lit -> position monde (points de réapparition)
 var beds := {}
+## id de cadavre -> position monde (les cadavres ne sont pas dans les chunks)
+var corpses := {}
+
+
+## Nouveau monde vide. Graine négative = graine aléatoire.
+func reset(seed_value: int = -1) -> void:
+	world_seed = seed_value if seed_value >= 0 else randi() % 1000000
+	removed_objects.clear()
+	containers.clear()
+	beds.clear()
+	corpses.clear()
+
+
+func to_data() -> Dictionary:
+	var container_data := {}
+	for id: String in containers:
+		container_data[id] = (containers[id] as Inventory).to_data()
+	var bed_data := {}
+	for id: String in beds:
+		bed_data[id] = _vec_to_data(beds[id])
+	var corpse_data := {}
+	for id: String in corpses:
+		corpse_data[id] = _vec_to_data(corpses[id])
+	return {
+		"seed": world_seed,
+		"removed": removed_objects.keys(),
+		"containers": container_data,
+		"beds": bed_data,
+		"corpses": corpse_data,
+	}
+
+
+func from_data(data: Dictionary) -> void:
+	reset(int(data.get("seed", 1337)))
+	for id: Variant in data.get("removed", []):
+		removed_objects[str(id)] = true
+	var container_data: Dictionary = data.get("containers", {})
+	for id: String in container_data:
+		var slots: Array = container_data[id]
+		var inv := Inventory.new(slots.size())
+		inv.from_data(slots)
+		containers[id] = inv
+	var bed_data: Dictionary = data.get("beds", {})
+	for id: String in bed_data:
+		beds[id] = data_to_vec(bed_data[id])
+	var corpse_data: Dictionary = data.get("corpses", {})
+	for id: String in corpse_data:
+		corpses[id] = data_to_vec(corpse_data[id])
+
+
+func _vec_to_data(v: Vector2) -> Array:
+	return [v.x, v.y]
+
+
+static func data_to_vec(value: Variant) -> Vector2:
+	if value is Array and value.size() >= 2:
+		return Vector2(float(value[0]), float(value[1]))
+	return Vector2.ZERO
 
 
 func is_removed(id: String) -> bool:

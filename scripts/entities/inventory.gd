@@ -97,6 +97,25 @@ func take_all() -> Array:
 	return items
 
 
+## Données JSON (sauvegarde) : tableau de cases, null pour une case vide.
+func to_data() -> Array:
+	return slots.duplicate(true)
+
+
+func from_data(data: Array) -> void:
+	slots.clear()
+	slots.resize(data.size())
+	for i in data.size():
+		var slot: Variant = data[i]
+		if slot is Dictionary and not ItemDB.get_item(str(slot.get("id", ""))).is_empty():
+			slots[i] = {
+				"id": str(slot["id"]),
+				"count": int(slot.get("count", 1)),
+				"durability": int(slot.get("durability", -1)),
+			}
+	changed.emit()
+
+
 func is_empty() -> bool:
 	for slot: Variant in slots:
 		if slot != null:

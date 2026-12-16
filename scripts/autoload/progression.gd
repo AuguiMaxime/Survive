@@ -23,3 +23,21 @@ func add_xp(amount: int) -> void:
 		leveled_up.emit(level)
 		Events.toast.emit("Niveau %d ! +1 point de déblocage" % level)
 	changed.emit()
+
+
+func reset() -> void:
+	level = 1
+	xp = 0
+	unlock_points = 0
+	changed.emit()
+
+
+func to_data() -> Dictionary:
+	return {"level": level, "xp": xp, "unlock_points": unlock_points}
+
+
+func from_data(data: Dictionary) -> void:
+	level = int(data.get("level", 1))
+	xp = int(data.get("xp", 0))
+	unlock_points = int(data.get("unlock_points", 0))
+	changed.emit()

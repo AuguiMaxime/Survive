@@ -54,5 +54,23 @@ func daylight() -> float:
 	return 1.0 - (h - 19.0) / 2.0
 
 
+func reset() -> void:
+	day = 1
+	minutes = 8.0 * 60.0
+	time_scale = 1.0
+	_last_hour = 8
+
+
+func to_data() -> Dictionary:
+	return {"day": day, "minutes": minutes}
+
+
+func from_data(data: Dictionary) -> void:
+	reset()
+	day = int(data.get("day", 1))
+	minutes = float(data.get("minutes", 480.0))
+	_last_hour = get_hour()
+
+
 func clock_text() -> String:
 	return "Jour %d  %02d:%02d" % [day, get_hour(), int(minutes) % 60]

@@ -39,6 +39,7 @@ func _ready() -> void:
 		WorldState.store_container(object_id, inventory)
 	if kind == "corpse":
 		inventory.changed.connect(_on_corpse_changed)
+		_on_corpse_changed.call_deferred()
 
 
 func _roll_loot() -> void:
@@ -60,6 +61,7 @@ func interact(player: Player) -> void:
 func _on_corpse_changed() -> void:
 	if inventory.is_empty():
 		WorldState.forget_container(object_id)
+		WorldState.corpses.erase(object_id)
 		queue_free()
 
 

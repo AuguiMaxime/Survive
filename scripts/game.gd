@@ -1,6 +1,7 @@
 extends Node2D
-## Point d'entrée : construit le monde, le joueur et l'interface, puis relie
-## les systèmes entre eux (taps, mort et réapparition, jour/nuit).
+## Scène de jeu : construit le monde, le joueur et l'interface, puis relie
+## les systèmes entre eux (taps, mort et réapparition, jour/nuit, sauvegarde).
+## Lancée depuis le menu principal (nouvelle partie ou partie chargée).
 
 ## Case de départ, à côté du lit de la maison de départ (chunk fait main 0,0).
 const START_TILE := Vector2i(7, 6)
@@ -46,6 +47,10 @@ func _ready() -> void:
 	player.name = "Player"
 	player.position = Iso.tile_center(START_TILE)
 	entities.add_child(player)
+	var loaded := not SaveManager.pending_player.is_empty()
+	if loaded:
+		player.from_data(SaveManager.pending_player)
+		SaveManager.pending_player = {}
 
 	_camera = Camera2D.new()
 	_camera.zoom = Vector2(1.2, 1.2)
@@ -73,8 +78,35 @@ func _ready() -> void:
 	controller.setup(player, hud.joystick)
 	add_child(controller)
 
+	for id: String in WorldState.corpses:
+		_spawn_corpse(id, WorldState.corpses[id])
+
 	player.died.connect(_on_player_died)
-	Events.toast.emit("Survivez. Fouillez la maison, coupez du bois.")
+	# Le réveil est un bon moment pour sauvegarder.
+	player.sleep_changed.connect(func(sleeping: bool) -> void:
+		if not sleeping:
+			SaveManager.save_game())
+	SaveManager.saved.connect(_on_saved)
+	SaveManager.game = self
+	if loaded:
+		Events.toast.emit("Partie chargée — Jour %d" % GameTime.day)
+	else:
+		Events.toast.emit("Survivez. Fouillez la maison, coupez du bois.")
+
+
+func _exit_tree() -> void:
+	if SaveManager.game == self:
+		SaveManager.game = null
+
+
+func _notification(what: int) -> void:
+	# Bouton retour d'Android : ouvre le menu pause.
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and hud != null:
+		hud.toggle_pause_menu()
+
+
+func _on_saved() -> void:
+	hud.show_save_indicator()
 
 
 func _process(delta: float) -> void:
@@ -141,12 +173,9 @@ func find_interactable_near(world_pos: Vector2) -> Node2D:
 func _on_player_died() -> void:
 	var items := player.inventory.take_all()
 	if not items.is_empty():
-		var corpse := LootContainer.new()
-		corpse.kind = "corpse"
-		corpse.object_id = "corpse_%d" % Time.get_ticks_usec()
-		corpse.preset_items = items
-		corpse.position = player.global_position
-		entities.add_child(corpse)
+		var id := "corpse_%d_%d" % [Time.get_unix_time_from_system(), Time.get_ticks_usec()]
+		WorldState.corpses[id] = player.global_position
+		_spawn_corpse(id, player.global_position, items)
 	await get_tree().create_timer(RESPAWN_DELAY).timeout
 	respawn_player()
 
@@ -158,3 +187,13 @@ func respawn_player() -> void:
 	director.clear_near(pos, 500.0)
 	player.respawn_at(pos)
 	_camera.reset_smoothing()
+
+
+## Cadavre fouillable. Son contenu vit dans WorldState (sauvegardé avec le monde).
+func _spawn_corpse(id: String, pos: Vector2, items: Array = []) -> void:
+	var corpse := LootContainer.new()
+	corpse.kind = "corpse"
+	corpse.object_id = id
+	corpse.preset_items = items
+	corpse.position = pos
+	entities.add_child(corpse)

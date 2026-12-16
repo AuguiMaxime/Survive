@@ -11,7 +11,13 @@ func _ready() -> void:
 	if not args.is_empty():
 		out_dir = args[0]
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	main = load("res://scenes/main.tscn").instantiate()
+	SaveManager.save_path = "user://saves/test_screenshot.json"
+	var menu: Control = load("res://scenes/main_menu.tscn").instantiate()
+	add_child(menu)
+	await _wait(5)
+	await _shot(out_dir + "/0_menu.png")
+	menu.queue_free()
+	main = load("res://scenes/game.tscn").instantiate()
 	add_child(main)
 	main.director.enabled = false
 	var player: Player = main.player
@@ -37,6 +43,10 @@ func _ready() -> void:
 	main.hud.inventory_panel.open_inventory()
 	await _wait(10)
 	await _shot(out_dir + "/4_inventaire.png")
+	main.hud.inventory_panel.close_panel()
+	main.hud.toggle_pause_menu()
+	await _wait(5)
+	await _shot(out_dir + "/5_pause.png")
 	get_tree().quit()
 
 

@@ -9,7 +9,11 @@ var _opened_container: Node = null
 
 
 func _ready() -> void:
-	main = load("res://scenes/main.tscn").instantiate()
+	# Ne jamais toucher à la vraie sauvegarde du joueur.
+	SaveManager.save_path = "user://saves/test_smoke.json"
+	SaveManager.delete_save()
+	SaveManager.new_game(4242)
+	main = load("res://scenes/game.tscn").instantiate()
 	add_child(main)
 	Events.container_opened.connect(func(c: Node, _p: Node) -> void: _opened_container = c)
 	await _run()
@@ -147,6 +151,45 @@ func _run() -> void:
 	main.director._timer = 0.0
 	await frames(5)
 	check(get_tree().get_nodes_in_group("zombies").size() >= 1, "le directeur fait apparaître des zombies")
+
+	print("Pause")
+	main.hud.toggle_pause_menu()
+	check(get_tree().paused, "le menu pause met le jeu en pause")
+	main.hud.toggle_pause_menu()
+	check(not get_tree().paused, "reprendre relance le jeu")
+
+	print("Sauvegarde")
+	check(WorldState.world_seed == 4242, "nouvelle partie avec la graine demandée")
+	player.inventory.add_item("bat")
+	player.stats.hunger = 42.0
+	GameTime.day = 3
+	var saved_pos := player.global_position
+	var removed_count := WorldState.removed_objects.size()
+	var corpse_count := WorldState.corpses.size()
+	check(SaveManager.save_game(), "sauvegarde écrite")
+	check(SaveManager.has_save(), "fichier de sauvegarde présent")
+	check(SaveManager.save_summary().get("day") == 3, "résumé pour le menu (jour 3)")
+	main.queue_free()
+	await frames(2)
+	SaveManager.new_game(1)
+	check(WorldState.removed_objects.is_empty() and GameTime.day == 1, "nouvelle partie = monde vierge")
+	check(SaveManager.load_game(), "chargement")
+	main = load("res://scenes/game.tscn").instantiate()
+	add_child(main)
+	await frames(10)
+	player = main.player
+	check(WorldState.world_seed == 4242, "graine restaurée")
+	check(GameTime.day == 3, "jour restauré")
+	check(player.global_position.distance_to(saved_pos) < 1.0, "position du joueur restaurée")
+	check(absf(player.stats.hunger - 42.0) < 0.5, "jauges restaurées")
+	check(player.inventory.count_of("bat") == 1 and player.inventory.count_of("wood") == 0, "inventaire restauré")
+	check(WorldState.removed_objects.size() == removed_count, "arbres coupés restaurés")
+	var corpses := 0
+	for node in get_tree().get_nodes_in_group("interactable"):
+		if node is LootContainer and node.kind == "corpse":
+			corpses += 1
+	check(corpse_count == 1 and corpses == 1, "cadavre restauré avec le monde")
+	SaveManager.delete_save()
 
 
 func _find_slot(player: Player, id: String) -> int:

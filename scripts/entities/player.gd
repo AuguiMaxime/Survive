@@ -285,6 +285,30 @@ func respawn_at(pos: Vector2) -> void:
 	respawned.emit()
 
 
+# --- Sauvegarde --------------------------------------------------------------
+
+func to_data() -> Dictionary:
+	return {
+		"position": [global_position.x, global_position.y],
+		"stats": stats.to_data(),
+		"inventory": inventory.to_data(),
+		"equipped": equipped_index,
+	}
+
+
+func from_data(data: Dictionary) -> void:
+	global_position = WorldState.data_to_vec(data.get("position", [0, 0]))
+	stats.from_data(data.get("stats", {}))
+	inventory.from_data(data.get("inventory", []))
+	if inventory.size() < 20:
+		var slots := inventory.to_data()
+		slots.resize(20)
+		inventory.from_data(slots)
+	equipped_index = int(data.get("equipped", -1))
+	get_weapon()  # remet à -1 si la case n'est plus une arme
+	equipment_changed.emit()
+
+
 # --- Dessin provisoire (placeholder) ---------------------------------------
 
 func _draw() -> void:

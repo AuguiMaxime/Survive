@@ -27,17 +27,20 @@ var _toast_time := 0.0
 var _overlay: ColorRect
 var _overlay_label: Label
 var _wake_button: Button
+var _pause_button: Button
+var _pause_panel: PanelContainer
+var _save_label: Label
 
 
 func setup(p: Player) -> void:
 	player = p
 	layer = 10
+	# L'interface reste active quand le jeu est en pause.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var theme := Theme.new()
-	theme.default_font_size = 20
-	root.theme = theme
+	root.theme = UiTheme.make(20)
 	add_child(root)
 
 	_build_overlay()
@@ -63,6 +66,14 @@ func setup(p: Player) -> void:
 	inventory_panel = InventoryPanel.new()
 	inventory_panel.setup(player)
 	center.add_child(inventory_panel)
+
+	_pause_button = Button.new()
+	_pause_button.text = "II"
+	_pause_button.custom_minimum_size = Vector2(56, 56)
+	_pause_button.focus_mode = Control.FOCUS_NONE
+	_pause_button.pressed.connect(toggle_pause_menu)
+	root.add_child(_pause_button)
+	_build_pause_menu()
 
 	# Ajouté en dernier pour rester au-dessus de l'inventaire.
 	_toast = Label.new()
@@ -159,14 +170,81 @@ func _build_overlay() -> void:
 	box.add_child(_wake_button)
 
 
+func _build_pause_menu() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+	_pause_panel = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.08, 0.09, 0.08, 0.95)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(24)
+	_pause_panel.add_theme_stylebox_override("panel", style)
+	center.add_child(_pause_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	_pause_panel.add_child(box)
+	var title := Label.new()
+	title.text = "Pause"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 30)
+	box.add_child(title)
+	for entry: Array in [
+		["Reprendre", toggle_pause_menu],
+		["Sauvegarder", _on_save_pressed],
+		["Menu principal", SaveManager.go_to_menu],
+	]:
+		var button := Button.new()
+		button.text = entry[0]
+		button.custom_minimum_size = Vector2(320, 64)
+		button.add_theme_font_size_override("font_size", 24)
+		button.pressed.connect(entry[1])
+		box.add_child(button)
+	_save_label = Label.new()
+	_save_label.add_theme_font_size_override("font_size", 16)
+	_save_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_save_label.add_theme_constant_override("outline_size", 4)
+	_save_label.text = "Partie sauvegardée"
+	_save_label.modulate.a = 0.0
+	root.add_child(_save_label)
+	_pause_panel.hide()
+
+
+func toggle_pause_menu() -> void:
+	var opening := not _pause_panel.visible
+	if opening:
+		inventory_panel.close_panel()
+	_pause_panel.visible = opening
+	get_tree().paused = opening
+
+
+func is_paused() -> bool:
+	return _pause_panel.visible
+
+
+func _on_save_pressed() -> void:
+	if not SaveManager.save_game():
+		show_toast("Impossible de sauvegarder maintenant")
+
+
+func show_save_indicator() -> void:
+	_save_label.modulate.a = 1.0
+	var tween := create_tween()
+	tween.tween_interval(1.5)
+	tween.tween_property(_save_label, "modulate:a", 0.0, 0.8)
+
+
 func _layout() -> void:
 	var size := get_viewport().get_visible_rect().size
+	_pause_button.position = Vector2(size.x - 72, 12)
+	_save_label.position = Vector2(size.x - 330, 60)
 	attack_button.position = Vector2(size.x - 130, size.y - 130)
 	bag_button.position = Vector2(size.x - 70, size.y - 270)
 	_clock.position = Vector2(size.x * 0.5 - 150, 10)
 	_clock.size = Vector2(300, 30)
-	_level.position = Vector2(size.x - 260, 12)
-	_weapon.position = Vector2(size.x - 260, 36)
+	_level.position = Vector2(size.x - 330, 12)
+	_weapon.position = Vector2(size.x - 330, 36)
 	_toast.position = Vector2(size.x * 0.5 - 300, size.y - 56)
 	_toast.size = Vector2(600, 30)
 	var box := _overlay.get_child(0) as Control
@@ -177,7 +255,9 @@ func _layout() -> void:
 ## Vrai si un point de l'écran est sur un élément d'interface
 ## (pour ne pas le traiter comme un tap dans le monde).
 func blocks_point(pos: Vector2) -> bool:
-	if _overlay.visible:
+	if _overlay.visible or _pause_panel.visible:
+		return true
+	if _pause_button.get_global_rect().has_point(pos):
 		return true
 	if attack_button.contains_point(pos) or bag_button.contains_point(pos):
 		return true
@@ -189,6 +269,10 @@ func _process(delta: float) -> void:
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		_toast.modulate.a = clampf(_toast_time / 0.5, 0.0, 1.0)
+	if Input.is_action_just_pressed(&"ui_cancel"):
+		toggle_pause_menu()
+	if get_tree().paused:
+		return
 	if Input.is_action_just_pressed(&"inventory"):
 		inventory_panel.toggle_inventory()
 

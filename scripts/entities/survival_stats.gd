@@ -85,3 +85,17 @@ func reset_for_respawn() -> void:
 	sleeping = false
 	dead = false
 	changed.emit()
+
+
+func to_data() -> Dictionary:
+	return {"health": health, "hunger": hunger, "thirst": thirst, "fatigue": fatigue}
+
+
+func from_data(data: Dictionary) -> void:
+	health = clampf(float(data.get("health", 100.0)), 1.0, 100.0)
+	hunger = clampf(float(data.get("hunger", 100.0)), 0.0, 100.0)
+	thirst = clampf(float(data.get("thirst", 100.0)), 0.0, 100.0)
+	fatigue = clampf(float(data.get("fatigue", 0.0)), 0.0, 100.0)
+	sleeping = false
+	dead = false
+	changed.emit()

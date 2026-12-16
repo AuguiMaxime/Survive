@@ -6,6 +6,7 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 > État : **prototype 0.1**. Tous les graphismes sont des formes provisoires
 > dessinées par le code (aucun asset), faciles à remplacer plus tard.
 
+![Menu](docs/captures/menu.png)
 ![Départ](docs/captures/depart.png)
 
 ## Ce que contient le prototype
@@ -24,6 +25,9 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 | Mort | Réapparition au lit le plus proche ; tout l'inventaire reste sur votre cadavre, qu'on peut aller fouiller |
 | Carte | Monde en chunks de 16x16 cases, chargés autour du joueur et déchargés au loin : la carte est virtuellement infinie. Maison de départ faite main + forêts, routes et maisons procédurales |
 | XP | Gagnée en tuant, en fouillant, en coupant du bois ; un point de déblocage par niveau (pour le futur arbre de craft façon ARK) |
+| Menu principal | **Continuer** (affiche le jour et le niveau de la partie), **Nouvelle partie** (nouveau monde, demande confirmation si une partie existe), **Quitter** |
+| Sauvegarde | Position, jauges, inventaire, heure, XP, arbres coupés, contenu des conteneurs, cadavres. Automatique toutes les minutes, au réveil, quand on quitte ou qu'on met l'appli en arrière-plan ; manuelle depuis le menu pause |
+| Menu pause | Bouton **II** en haut à droite (ou Échap, ou bouton retour Android) : Reprendre, Sauvegarder, Menu principal |
 
 ## Ouvrir le projet (Windows, dossier `D:\The forest`)
 
@@ -32,9 +36,8 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
    cd "D:\The forest"
    git clone https://github.com/AuguiMaxime/Survive.git
    cd Survive
-   git checkout prototype-v0.1
    ```
-   (Après la fusion de la PR, `git checkout main` suffit.)
+   Pour récupérer les mises à jour plus tard : `git pull` dans ce dossier.
 2. Lancer **Godot 4.7.2**, cliquer sur **Importer**, choisir
    `D:\The forest\Survive\project.godot`, puis **Importer et modifier**.
 3. Appuyer sur **F5** (ou le bouton ▶) pour jouer sur PC.
@@ -44,6 +47,7 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 - **ZQSD** ou flèches : se déplacer (ou cliquer-glisser dans la moitié gauche : joystick)
 - **Espace** ou clic maintenu sur **Frapper** : attaquer
 - **I** / **Tab** ou bouton **Sac** : inventaire
+- **Échap** : menu pause
 - **Clic** sur une caisse, un frigo, un arbre, un lit : y aller et l'utiliser
 
 ## Tester sur un téléphone Android
@@ -78,8 +82,10 @@ Le préréglage d'export Android est déjà dans `export_presets.cfg`
 ```
 godot --headless --path . res://tests/smoke_test.tscn
 ```
-Lance le jeu sans écran et vérifie 29 points (génération, fouille, combat,
-usure des armes, bois, jour/nuit, mort et réapparition, streaming des chunks).
+Lance le jeu sans écran et vérifie 44 points (génération, fouille, combat,
+usure des armes, bois, jour/nuit, mort et réapparition, streaming des chunks,
+pause, sauvegarde puis rechargement). Le test utilise son propre fichier et ne
+touche pas à votre sauvegarde.
 Code de sortie 0 = tout est bon.
 `tests/screenshot.tscn` produit les captures de `docs/captures`.
 
@@ -87,11 +93,12 @@ Code de sortie 0 = tout est bon.
 
 ```
 scripts/
-  main.gd               point d'entrée : assemble monde, joueur, interface ; taps ; mort/réapparition
+  game.gd               scène de jeu : assemble monde, joueur, interface ; taps ; mort/réapparition
   autoload/             singletons globaux
     item_db.gd          objets et tables de loot (ajouter un objet = une entrée)
     game_time.gd        horloge jour/nuit
     world_state.gd      ce qui a changé dans le monde (base des sauvegardes et du multi)
+    save_manager.gd     sauvegarde JSON (user://saves/partie.json), sauvegarde auto, changement de scène
     progression.gd      XP et niveaux
     events.gd           bus de signaux gameplay -> interface
     input_setup.gd      actions d'entrée
@@ -100,15 +107,15 @@ scripts/
   entities/             player, zombie, inventory, survival_stats
   objects/              mur, arbre, lit, conteneur
   systems/              zombie_director (apparitions), player_controller (entrées -> joueur)
-  ui/                   hud, joystick tactile, boutons, inventaire
+  ui/                   menu principal, hud (avec pause), joystick tactile, boutons, inventaire
 ```
 
 Choix qui préparent la suite :
 
 - **Monde géant** : rien n'est stocké tant qu'on n'y touche pas ; un chunk se
   régénère à l'identique depuis la graine, puis `WorldState` applique les
-  modifications (arbres coupés, conteneurs fouillés). Sauvegarder = écrire
-  `WorldState` + le joueur.
+  modifications (arbres coupés, conteneurs fouillés). Une sauvegarde ne contient
+  donc que ces différences + le joueur : elle reste petite même sur une carte immense.
 - **Fait main + procédural** : un chunk peut être dessiné à la main en ASCII
   dans `WorldGen.HANDMADE` (villes, lieux importants), le reste est généré.
 - **Coop plus tard** : le `Player` ne lit jamais le clavier/l'écran ; un
@@ -122,4 +129,4 @@ Choix qui préparent la suite :
 Craft et établi, construction (murs, portes, barricades, feu de camp, tourelles),
 arbre de déblocage par XP, nouveaux zombies (coureur, tank, boss) liés à la
 qualité des zones, hordes et événements (survivants hostiles, faux alliés),
-armes à feu, sauvegarde, pathfinding des zombies, vrais graphismes.
+armes à feu, plusieurs emplacements de sauvegarde, pathfinding des zombies, vrais graphismes.

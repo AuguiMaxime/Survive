@@ -34,6 +34,9 @@ var _wander := Vector2.ZERO
 var _wander_timer := 0.0
 var _leaving := false
 var _anim := 0.0
+var net_id := 0
+var puppet := false
+var _net_pos := Vector2.ZERO
 
 
 func setup(survivor_faction: String, p: Player) -> void:
@@ -56,6 +59,29 @@ func _ready() -> void:
 	shape.shape = circle
 	add_child(shape)
 	_apply_faction()
+	if not puppet:
+		net_id = Net.next_net_id()
+	else:
+		remove_from_group("interactable")
+		remove_from_group("survivors")
+	_net_pos = position
+	Net.register_entity(self)
+
+
+func _exit_tree() -> void:
+	Net.unregister_entity(self)
+
+
+func apply_net_state(e: Array) -> void:
+	_net_pos = e[3]
+	if float(e[4]) < hp:
+		_hit_flash = 0.15
+	hp = e[4]
+	if faction != e[2]:
+		faction = e[2]
+		_apply_faction()
+		remove_from_group("interactable")
+	display_name = e[5]
 
 
 func _apply_faction() -> void:
@@ -122,6 +148,15 @@ func betray() -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
+		return
+	if puppet:
+		_hit_flash = maxf(0.0, _hit_flash - delta)
+		var step := _net_pos - global_position
+		velocity = step * 10.0
+		global_position = _net_pos if step.length() > 200.0 else global_position + step * minf(1.0, delta * 12.0)
+		if step.length() > 0.5:
+			_anim += delta * 10.0
+		queue_redraw()
 		return
 	_cooldown = maxf(0.0, _cooldown - delta)
 	_hit_flash = maxf(0.0, _hit_flash - delta)
@@ -241,6 +276,10 @@ func take_hit(amount: float, attacker: Node2D) -> void:
 func _take(amount: float, attacker: Node2D) -> void:
 	if is_dead:
 		return
+	if puppet:
+		_hit_flash = 0.15
+		Net.hit_entity(net_id, amount)
+		return
 	hp -= amount
 	_hit_flash = 0.15
 	if attacker is Player and faction != "hostile":
@@ -256,8 +295,7 @@ func _take(amount: float, attacker: Node2D) -> void:
 
 func _die(attacker: Node2D) -> void:
 	is_dead = true
-	if attacker is Player:
-		Progression.add_xp(30)
+	Player.give_xp(attacker, 30)
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var items := ItemDB.roll_loot(0.5, rng, "bandit")

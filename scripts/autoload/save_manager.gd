@@ -117,6 +117,19 @@ func save_game() -> bool:
 	return true
 
 
+## Coop (client) : le monde vient de l'hôte, mais le personnage (sac, niveau,
+## santé) est gardé chez le client, dans un fichier propre à ce monde.
+func prepare_coop_client(world_seed: int) -> void:
+	save_path = "user://saves/coop_%d.json" % world_seed
+	Progression.reset()
+	pending_player = {}
+	var data := _read(save_path)
+	if not data.is_empty():
+		Progression.from_data(data.get("progression", {}))
+		pending_player = data.get("player", {})
+	_autosave_timer = AUTOSAVE_INTERVAL
+
+
 func delete_save() -> void:
 	if has_save():
 		DirAccess.remove_absolute(save_path)
@@ -150,6 +163,7 @@ func _notification(what: int) -> void:
 
 func go_to_menu() -> void:
 	save_game()
+	Net.leave()
 	get_tree().paused = false
 	get_tree().change_scene_to_file(MENU_SCENE)
 

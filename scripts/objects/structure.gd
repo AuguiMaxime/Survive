@@ -111,6 +111,7 @@ func interact(player: Player) -> void:
 		"wood_door":
 			entry["data"]["open"] = not is_open()
 			_apply_door_state()
+			Net.structure_updated(entry)
 			Events.terrain_changed.emit()
 			Sfx.play("door", global_position)
 		"workbench":
@@ -124,6 +125,7 @@ func interact(player: Player) -> void:
 				return
 			var left := player.inventory.add_item("water", water)
 			entry["data"]["water"] = left
+			Net.structure_updated(entry)
 			Events.toast.emit("+%d Eau" % (water - left))
 			queue_redraw()
 		"turret":
@@ -133,9 +135,16 @@ func interact(player: Player) -> void:
 				return
 			player.inventory.remove_item("ammo_9mm", amount)
 			entry["data"]["ammo"] = ammo() + amount
+			Net.structure_updated(entry)
 			Events.toast.emit("Tourelle chargée : %d balles" % ammo())
 		"bed", "campfire":
 			player.try_sleep()
+
+
+## Coop : l'entrée a été modifiée par un autre joueur.
+func refresh_from_entry() -> void:
+	_apply_door_state()
+	queue_redraw()
 
 
 func _apply_door_state() -> void:
@@ -159,12 +168,15 @@ func take_structure_damage(amount: float, attacker: Node2D = null) -> void:
 			WorldState.forget_container(entry["id"])
 		WorldState.remove_structure(entry["id"], entry["tile"])
 		queue_free()
+	else:
+		Net.structure_updated(entry)
 	queue_redraw()
 
 
 func _on_hour(_hour: int) -> void:
-	if Weather.is_raining():
+	if Weather.is_raining() and not Net.is_client():
 		entry["data"]["water"] = mini(int(entry["data"].get("water", 0)) + 1, 5)
+		Net.structure_updated(entry)
 		queue_redraw()
 
 
@@ -183,7 +195,8 @@ func _process(delta: float) -> void:
 
 func _turret_update(delta: float) -> void:
 	_cooldown -= delta
-	if _cooldown > 0.0 or ammo() <= 0:
+	# En coop, ce sont les tourelles de l'hôte qui tirent (zombies réels).
+	if _cooldown > 0.0 or ammo() <= 0 or Net.is_client():
 		return
 	var best: Node2D = null
 	var best_dist := TURRET_RANGE
@@ -196,6 +209,7 @@ func _turret_update(delta: float) -> void:
 		return
 	_cooldown = TURRET_COOLDOWN
 	entry["data"]["ammo"] = ammo() - 1
+	Net.structure_updated(entry)
 	_tracer = best.global_position - global_position + Vector2(0, -20)
 	_tracer_time = 0.06
 	best.call("take_hit", TURRET_DAMAGE, self)

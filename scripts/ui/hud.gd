@@ -35,6 +35,8 @@ var _wake_button: Button
 var _pause_button: Button
 var _pause_panel: PanelContainer
 var _save_label: Label
+var _coop_button: Button
+var _coop_label: Label
 
 
 func setup(p: Player) -> void:
@@ -222,6 +224,7 @@ func _build_pause_menu() -> void:
 		["Reprendre", toggle_pause_menu],
 		["Sauvegarder", _on_save_pressed],
 		["Son : activé", _toggle_sound],
+		["Coop : inviter des amis", _on_coop_pressed],
 		["Menu principal", SaveManager.go_to_menu],
 	]:
 		var button := Button.new()
@@ -230,6 +233,14 @@ func _build_pause_menu() -> void:
 		button.add_theme_font_size_override("font_size", 24)
 		button.pressed.connect(entry[1])
 		box.add_child(button)
+		if entry[1] == _on_coop_pressed:
+			_coop_button = button
+	_coop_label = Label.new()
+	_coop_label.add_theme_font_size_override("font_size", 16)
+	_coop_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_coop_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_coop_label.custom_minimum_size = Vector2(320, 0)
+	box.add_child(_coop_label)
 	_save_label = Label.new()
 	_save_label.add_theme_font_size_override("font_size", 16)
 	_save_label.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -247,11 +258,39 @@ func toggle_pause_menu() -> void:
 		_update_sound_button()
 		craft_panel.hide()
 	_pause_panel.visible = opening
-	get_tree().paused = opening
+	_update_coop()
+	# En coop, le monde continue de tourner pendant la pause.
+	get_tree().paused = opening and not Net.is_online()
 
 
 func is_paused() -> bool:
 	return _pause_panel.visible
+
+
+## Ouvre la partie aux joueurs du même Wi-Fi (ils choisissent « Rejoindre »).
+func _on_coop_pressed() -> void:
+	if not Net.is_online():
+		var err := Net.host()
+		if err != OK:
+			_coop_label.text = "Impossible d'ouvrir la partie (%s)" % error_string(err)
+			return
+		get_tree().paused = false
+	_update_coop()
+
+
+func _update_coop() -> void:
+	if _coop_button == null:
+		return
+	_coop_button.visible = not Net.is_client()
+	_coop_button.disabled = Net.is_host()
+	if Net.is_host():
+		var addresses := Net.local_addresses()
+		_coop_label.text = "Partie ouverte (%d joueur(s)).\nVos amis : « Rejoindre » puis l'adresse %s" % [
+			Net.player_count(), addresses[0] if not addresses.is_empty() else "IP de ce téléphone"]
+	elif Net.is_client():
+		_coop_label.text = "Coop : vous êtes dans la partie d'un ami (%d joueur(s))." % Net.player_count()
+	else:
+		_coop_label.text = "Les amis sur le même Wi-Fi pourront vous rejoindre."
 
 
 func _toggle_sound() -> void:

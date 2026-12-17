@@ -72,5 +72,11 @@ func from_data(data: Dictionary) -> void:
 	_last_hour = get_hour()
 
 
+## Coop : l'hôte donne l'heure (sans rater les changements d'heure).
+func sync_from(data: Dictionary) -> void:
+	day = int(data.get("day", day))
+	minutes = float(data.get("minutes", minutes))
+
+
 func clock_text() -> String:
 	return "Jour %d  %02d:%02d" % [day, get_hour(), int(minutes) % 60]

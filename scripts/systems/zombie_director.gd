@@ -29,13 +29,26 @@ func _process(delta: float) -> void:
 	if _timer > 0.0 or not enabled or player == null or player.is_dead:
 		return
 	_timer = 1.5
+	# En coop, chaque joueur a sa part de zombies autour de lui.
+	var players := get_tree().get_nodes_in_group("players").filter(
+		func(p: Node2D) -> bool: return not p.get("is_dead"))
+	if players.is_empty():
+		return
 	var zombies := get_tree().get_nodes_in_group("zombies")
 	for z: Zombie in zombies:
-		if z.global_position.distance_to(player.global_position) > DESPAWN_DISTANCE and not z.is_boss():
+		if _distance_to_players(z.global_position, players) > DESPAWN_DISTANCE and not z.is_boss():
 			z.queue_free()
-	if zombies.size() < target_count():
-		spawn_around(player.global_position, pick_type())
+	if zombies.size() < target_count() * players.size():
+		var who: Node2D = players[randi() % players.size()]
+		spawn_around(who.global_position, pick_type())
 	_manage_animals()
+
+
+func _distance_to_players(pos: Vector2, players: Array) -> float:
+	var best := INF
+	for p: Node2D in players:
+		best = minf(best, pos.distance_to(p.global_position))
+	return best
 
 
 ## Le gibier vit dehors, surtout en forêt, et se fait plus rare la nuit.

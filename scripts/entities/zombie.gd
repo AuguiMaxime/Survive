@@ -56,6 +56,11 @@ var _path := PackedVector2Array()
 var _repath_timer := 0.0
 var _los_timer := 0.0
 var _has_los := true
+## Coop : identifiant réseau ; chez un client, le zombie n'est qu'un reflet
+## (« puppet ») de celui de l'hôte.
+var net_id := 0
+var puppet := false
+var _net_pos := Vector2.ZERO
 
 
 func setup(zombie_type: String) -> void:
@@ -85,6 +90,31 @@ func _ready() -> void:
 	if type_id == "boss":
 		_shirt = Color(0.25, 0.15, 0.22)
 	Events.noise.connect(_on_noise)
+	if not puppet:
+		net_id = Net.next_net_id()
+	_net_pos = position
+	Net.register_entity(self)
+
+
+func _exit_tree() -> void:
+	Net.unregister_entity(self)
+
+
+func apply_net_state(e: Array) -> void:
+	_net_pos = e[3]
+	if float(e[4]) < hp:
+		_hit_flash = 0.15
+	hp = e[4]
+
+
+func _puppet_update(delta: float) -> void:
+	_hit_flash = maxf(0.0, _hit_flash - delta)
+	var step := _net_pos - global_position
+	velocity = step * 10.0
+	global_position = _net_pos if step.length() > 200.0 else global_position + step * minf(1.0, delta * 12.0)
+	if step.length() > 0.5:
+		_anim += delta * 6.0
+	queue_redraw()
 
 
 ## Force la poursuite (hordes).
@@ -93,6 +123,9 @@ func hunt(who: Node2D) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if puppet:
+		_puppet_update(delta)
+		return
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_hit_flash = maxf(0.0, _hit_flash - delta)
 	_sidestep_time = maxf(0.0, _sidestep_time - delta)
@@ -219,6 +252,10 @@ func _check_stuck(before: Vector2, dir: Vector2, speed: float, delta: float) -> 
 func take_hit(damage: float, attacker: Node2D) -> void:
 	if hp <= 0.0:
 		return
+	if puppet:
+		_hit_flash = 0.15
+		Net.hit_entity(net_id, damage)
+		return
 	hp -= damage
 	_hit_flash = 0.15
 	var push := 80.0 if data.get("heavy", false) else 220.0
@@ -230,8 +267,10 @@ func take_hit(damage: float, attacker: Node2D) -> void:
 
 
 func _die(attacker: Node2D) -> void:
-	if attacker is Player or attacker is Structure:
+	if attacker is Structure:
 		Progression.add_xp(int(data["xp"]))
+	else:
+		Player.give_xp(attacker, int(data["xp"]))
 	Sfx.play("zombie_death", global_position, -3.0, 0.3)
 	if is_boss():
 		Events.toast.emit("Le %s est tombé !" % data["name"])

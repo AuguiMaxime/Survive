@@ -383,6 +383,11 @@ func _content_tests(player: Player) -> void:
 	check(player.get_weapon()["name"] == "Pistolet", "pistolet équipé")
 	z = main.director.spawn_at(player.global_position + Vector2(220, 0))
 	var far: Zombie = main.director.spawn_at(player.global_position + Vector2(-560, 0))
+	# Pas d'autre cible (gibier, zombie apparu au hasard) qui fausserait le test.
+	main.director.enabled = false
+	for other: Node in get_tree().get_nodes_in_group("damageable"):
+		if other != z and other != far and not other is TreeObject:
+			other.queue_free()
 	await frames(2)
 	player.try_attack()
 	check(z.hp == 40.0, "pas de tir sans munitions")

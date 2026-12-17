@@ -6,6 +6,11 @@ extends Node
 
 ## Le terrain a changé (arbre coupé, construction posée ou détruite).
 signal changed
+## Détail des changements, pour le coop (Net les envoie aux autres joueurs).
+signal object_removed(id: String)
+signal structure_added(entry: Dictionary)
+signal structure_removed(id: String, tile: Vector2i)
+signal container_stored(id: String, inventory: Inventory)
 
 var world_seed := 1337
 ## id d'objet -> true (arbres coupés, objets détruits...)
@@ -37,7 +42,8 @@ func reset(seed_value: int = -1) -> void:
 
 func new_id(prefix: String) -> String:
 	_next_id += 1
-	return "%s_%d_%d" % [prefix, int(Time.get_unix_time_from_system()), _next_id]
+	# L'id du joueur évite les doublons entre machines en coop.
+	return "%s_%d_%d_%d" % [prefix, Net.my_id(), int(Time.get_unix_time_from_system()), _next_id]
 
 
 func is_removed(id: String) -> bool:
@@ -45,8 +51,11 @@ func is_removed(id: String) -> bool:
 
 
 func mark_removed(id: String) -> void:
+	if removed_objects.has(id):
+		return
 	removed_objects[id] = true
 	changed.emit()
+	object_removed.emit(id)
 
 
 func get_container(id: String) -> Inventory:
@@ -55,6 +64,7 @@ func get_container(id: String) -> Inventory:
 
 func store_container(id: String, inventory: Inventory) -> void:
 	containers[id] = inventory
+	container_stored.emit(id, inventory)
 
 
 func forget_container(id: String) -> void:
@@ -89,12 +99,17 @@ static func chunk_key(chunk: Vector2i) -> String:
 
 
 func add_structure(type: String, tile: Vector2i, hp: float) -> Dictionary:
+	return insert_structure(new_id("s"), type, tile, hp, {})
+
+
+func insert_structure(id: String, type: String, tile: Vector2i, hp: float, data: Dictionary) -> Dictionary:
 	var key := chunk_key(Iso.tile_to_chunk(tile))
 	if not structures.has(key):
 		structures[key] = {}
-	var entry := {"id": new_id("s"), "type": type, "tile": tile, "hp": hp, "data": {}}
-	structures[key][entry["id"]] = entry
+	var entry := {"id": id, "type": type, "tile": tile, "hp": hp, "data": data}
+	structures[key][id] = entry
 	changed.emit()
+	structure_added.emit(entry)
 	return entry
 
 
@@ -106,6 +121,7 @@ func remove_structure(id: String, tile: Vector2i) -> void:
 			structures.erase(key)
 	beds.erase(id)
 	changed.emit()
+	structure_removed.emit(id, tile)
 
 
 func structures_in_chunk(chunk: Vector2i) -> Array:

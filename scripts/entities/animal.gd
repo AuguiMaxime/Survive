@@ -17,6 +17,9 @@ var _timer := 0.0
 var _fleeing := false
 var _flash := 0.0
 var _anim := 0.0
+var net_id := 0
+var puppet := false
+var _net_pos := Vector2.ZERO
 
 
 func setup(animal_type: String) -> void:
@@ -36,10 +39,30 @@ func _ready() -> void:
 	circle.radius = 8.0 * float(data["scale"])
 	shape.shape = circle
 	add_child(shape)
+	if not puppet:
+		net_id = Net.next_net_id()
+	_net_pos = position
+	Net.register_entity(self)
+
+
+func _exit_tree() -> void:
+	Net.unregister_entity(self)
+
+
+func apply_net_state(e: Array) -> void:
+	_net_pos = e[3]
+	hp = e[4]
 
 
 func _physics_process(delta: float) -> void:
 	_flash = maxf(0.0, _flash - delta)
+	if puppet:
+		var step := _net_pos - global_position
+		_dir = step.normalized() if step.length() > 0.5 else Vector2.ZERO
+		global_position = _net_pos if step.length() > 200.0 else global_position + step * minf(1.0, delta * 12.0)
+		_anim += delta * step.length() * 0.5
+		queue_redraw()
+		return
 	var threat := _nearest_threat()
 	var speed: float = data["speed"]
 	if threat != Vector2.INF:
@@ -71,11 +94,14 @@ func _nearest_threat() -> Vector2:
 func take_hit(damage: float, attacker: Node2D) -> void:
 	if hp <= 0.0:
 		return
+	if puppet:
+		_flash = 0.15
+		Net.hit_entity(net_id, damage)
+		return
 	hp -= damage
 	_flash = 0.15
 	if hp <= 0.0:
-		if attacker is Player:
-			Progression.add_xp(int(data["xp"]))
+		Player.give_xp(attacker, int(data["xp"]))
 		Events.loot_dropped.emit(global_position, [{"id": "raw_meat", "count": int(data["meat"])}])
 		queue_free()
 

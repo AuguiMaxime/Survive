@@ -22,6 +22,13 @@ var facing := Vector2(0, 1)
 var is_dead := false
 var is_sleeping := false
 var interact_target: Node2D = null
+## Coop : joueur d'une autre machine (0 = joueur local). Il est affiché ici,
+## mais c'est sa machine qui le pilote.
+var remote_peer := 0
+var net_name := ""
+var shirt_color := Color(0.22, 0.42, 0.75)
+var _net_pos := Vector2.ZERO
+var _net_gun := false
 
 var _attack_cd := 0.0
 var _swing := 0.0
@@ -48,6 +55,26 @@ func _ready() -> void:
 	add_child(stats)
 	stats.died.connect(_on_died)
 	_add_light()
+	if remote_peer != 0:
+		stats.set_process(false)
+		_net_pos = position
+
+
+## Coop : état envoyé par la machine du joueur distant.
+func apply_net_state(pos: Vector2, new_facing: Vector2, dead: bool, sleeping: bool, gun: bool) -> void:
+	_net_pos = pos
+	facing = new_facing
+	is_dead = dead
+	is_sleeping = sleeping
+	_net_gun = gun
+
+
+## XP d'une victime : au joueur local, ou envoyée au joueur distant qui a tué.
+static func give_xp(attacker: Node, amount: int) -> void:
+	if attacker is Player and attacker.remote_peer != 0:
+		Net.give_xp(attacker.remote_peer, amount)
+	elif attacker is Player:
+		Progression.add_xp(amount)
 
 
 ## Texture de halo lumineux partagée (joueur, feux de camp).
@@ -86,6 +113,15 @@ func _physics_process(delta: float) -> void:
 	_hit_flash = maxf(0.0, _hit_flash - delta)
 	_tracer_time = maxf(0.0, _tracer_time - delta)
 	queue_redraw()
+	if remote_peer != 0:
+		var step := _net_pos - global_position
+		if step.length() > 300.0:
+			global_position = _net_pos
+		else:
+			global_position += step * minf(1.0, delta * 12.0)
+		if step.length() > 1.0:
+			_walk_anim += delta * 12.0
+		return
 	if is_dead:
 		velocity = Vector2.ZERO
 		return
@@ -271,6 +307,9 @@ func _wear_weapon() -> void:
 func take_damage(amount: float, _attacker: Node2D = null) -> void:
 	if is_dead:
 		return
+	if remote_peer != 0:
+		Net.damage_remote_player(remote_peer, amount)
+		return
 	_hit_flash = 0.2
 	Sfx.play("hurt", global_position, -2.0, 0.35)
 	if is_sleeping:
@@ -333,7 +372,9 @@ func try_sleep() -> void:
 	is_sleeping = true
 	stats.sleeping = true
 	interact_target = null
-	GameTime.time_scale = 30.0
+	# En coop, seul l'hôte fait avancer le temps (il le donne aux autres).
+	if not Net.is_client():
+		GameTime.time_scale = 30.0
 	sleep_changed.emit(true)
 
 
@@ -400,10 +441,14 @@ func _draw() -> void:
 		draw_circle(Vector2(-16, -10), 7.0, Color(0.93, 0.78, 0.63))
 		return
 	var weapon := get_weapon()
+	if remote_peer != 0:
+		var font := ThemeDB.fallback_font
+		draw_string_outline(font, Vector2(-60, -58), net_name, HORIZONTAL_ALIGNMENT_CENTER, 120, 14, 4, Color.BLACK)
+		draw_string(font, Vector2(-60, -58), net_name, HORIZONTAL_ALIGNMENT_CENTER, 120, 14, Color(0.6, 0.85, 1.0))
 	CharacterArt.draw_humanoid(self, {
-		"shirt": Color(0.22, 0.42, 0.75), "pants": Color(0.2, 0.22, 0.3),
+		"shirt": shirt_color, "pants": Color(0.2, 0.22, 0.3),
 		"hair": Color(0.3, 0.2, 0.1), "facing": facing, "walk": _walk_anim,
-		"flash": _hit_flash > 0.0, "backpack": true, "gun": weapon.has("ammo"),
+		"flash": _hit_flash > 0.0, "backpack": true, "gun": weapon.has("ammo") or _net_gun,
 	})
 	if _tracer_time > 0.0:
 		for tracer: Vector2 in _tracers:

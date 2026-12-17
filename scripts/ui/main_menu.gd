@@ -5,6 +5,9 @@ var _slots_box: VBoxContainer
 var _confirm_panel: PanelContainer
 var _confirm_label: Label
 var _confirm_action: Callable
+var _join_panel: PanelContainer
+var _ip_edit: LineEdit
+var _join_status: Label
 
 
 func _ready() -> void:
@@ -40,6 +43,10 @@ func _ready() -> void:
 	box.add_child(_slots_box)
 	_refresh_slots()
 
+	var join := _add_button(box, "Rejoindre un ami (coop)", _open_join)
+	join.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	join.custom_minimum_size = Vector2(380, 60)
+
 	if OS.get_name() != "Web":
 		var quit := _add_button(box, "Quitter", func() -> void: get_tree().quit())
 		quit.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -54,6 +61,8 @@ func _ready() -> void:
 	add_child(version)
 
 	_build_confirm()
+	_build_join()
+	Net.status_changed.connect(func(text: String) -> void: _join_status.text = text)
 
 
 ## Une ligne par emplacement : résumé + boutons.
@@ -152,6 +161,61 @@ func _build_confirm() -> void:
 	_confirm_panel.hide()
 
 
+func _build_join() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+	_join_panel = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.10, 0.12, 0.10, 0.98)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(24)
+	_join_panel.add_theme_stylebox_override("panel", style)
+	center.add_child(_join_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	_join_panel.add_child(box)
+	var label := Label.new()
+	label.text = "Rejoindre la partie d'un ami (même Wi-Fi).\nSur son téléphone : Pause > Coop, puis tapez l'adresse affichée."
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 18)
+	box.add_child(label)
+	_ip_edit = LineEdit.new()
+	_ip_edit.text = Net.last_ip
+	_ip_edit.placeholder_text = "192.168.1.10"
+	_ip_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_URL
+	_ip_edit.custom_minimum_size = Vector2(420, 60)
+	_ip_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_ip_edit)
+	_join_status = Label.new()
+	_join_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_join_status.add_theme_font_size_override("font_size", 16)
+	_join_status.add_theme_color_override("font_color", Color(0.9, 0.85, 0.5))
+	box.add_child(_join_status)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	box.add_child(row)
+	_add_small(row, "Rejoindre", func() -> void:
+		var ip := _ip_edit.text.strip_edges()
+		if ip.is_empty():
+			_join_status.text = "Entrez l'adresse de votre ami."
+			return
+		var err := Net.join(ip)
+		if err != OK:
+			_join_status.text = "Erreur : %s" % error_string(err))
+	_add_small(row, "Annuler", func() -> void:
+		Net.leave()
+		_join_panel.hide())
+	_join_panel.hide()
+
+
+func _open_join() -> void:
+	_join_status.text = ""
+	_join_panel.show()
+
+
 func _ask(text: String, action: Callable) -> void:
 	_confirm_label.text = text
 	_confirm_action = action
@@ -195,5 +259,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if _confirm_panel != null and _confirm_panel.visible:
 			_confirm_panel.hide()
+		elif _join_panel != null and _join_panel.visible:
+			Net.leave()
+			_join_panel.hide()
 		else:
 			get_tree().quit()

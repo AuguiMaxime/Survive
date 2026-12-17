@@ -14,7 +14,7 @@ var focus: Node2D
 
 var _chunks := {}  # Vector2i -> Chunk
 var _queue: Array[Vector2i] = []
-var _last_center := Vector2i(1 << 30, 0)
+var _last_centers: Array = []
 
 
 func _ready() -> void:
@@ -29,10 +29,10 @@ func setup(world_gen: WorldGen, focus_node: Node2D) -> void:
 func _process(_delta: float) -> void:
 	if focus == null:
 		return
-	var center := Iso.world_to_chunk(focus.global_position)
-	if center != _last_center:
-		_last_center = center
-		_refresh(center)
+	var centers := _centers()
+	if centers != _last_centers:
+		_last_centers = centers
+		_refresh(centers)
 	if not _queue.is_empty():
 		var c: Vector2i = _queue.pop_front()
 		if not _chunks.has(c):
@@ -49,20 +49,40 @@ func load_around_now(pos: Vector2) -> void:
 				_load(c)
 
 
-func _refresh(center: Vector2i) -> void:
+## Chunks autour du joueur et, chez l'hôte en coop, autour des autres joueurs
+## (les zombies de l'hôte doivent pouvoir marcher près d'eux).
+func _centers() -> Array:
+	var result: Array = [Iso.world_to_chunk(focus.global_position)]
+	if Net.is_host():
+		for p: Node2D in get_tree().get_nodes_in_group("players"):
+			var c := Iso.world_to_chunk(p.global_position)
+			if not result.has(c):
+				result.append(c)
+	return result
+
+
+func _distance_to_centers(c: Vector2i, centers: Array) -> int:
+	var best := 1 << 30
+	for center: Vector2i in centers:
+		best = mini(best, _chebyshev(c, center))
+	return best
+
+
+func _refresh(centers: Array) -> void:
 	for c: Vector2i in _chunks.keys():
-		if _chebyshev(c, center) > UNLOAD_RADIUS:
+		if _distance_to_centers(c, centers) > UNLOAD_RADIUS:
 			_chunks[c].queue_free()
 			_chunks.erase(c)
 			chunks_changed.emit()
 	_queue.clear()
-	for y in range(center.y - LOAD_RADIUS, center.y + LOAD_RADIUS + 1):
-		for x in range(center.x - LOAD_RADIUS, center.x + LOAD_RADIUS + 1):
-			var c := Vector2i(x, y)
-			if not _chunks.has(c):
-				_queue.append(c)
+	for center: Vector2i in centers:
+		for y in range(center.y - LOAD_RADIUS, center.y + LOAD_RADIUS + 1):
+			for x in range(center.x - LOAD_RADIUS, center.x + LOAD_RADIUS + 1):
+				var c := Vector2i(x, y)
+				if not _chunks.has(c) and not _queue.has(c):
+					_queue.append(c)
 	_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		return _chebyshev(a, center) < _chebyshev(b, center))
+		return _distance_to_centers(a, centers) < _distance_to_centers(b, centers))
 
 
 func _load(c: Vector2i) -> void:
@@ -95,13 +115,17 @@ func can_build_at(tile: Vector2i) -> bool:
 	return chunk != null and chunk.is_walkable_tile(tile)
 
 
-## Rectangle (en cases) qui couvre tous les chunks chargés.
+## Rectangle (en cases) qui couvre les chunks chargés autour du joueur local
+## (en coop, des chunks lointains peuvent être chargés pour les autres joueurs).
 func loaded_tile_rect() -> Rect2i:
 	if _chunks.is_empty():
 		return Rect2i()
 	var lo := Vector2i(1 << 30, 1 << 30)
 	var hi := Vector2i(-(1 << 30), -(1 << 30))
+	var center := Iso.world_to_chunk(focus.global_position) if focus != null else Vector2i.ZERO
 	for c: Vector2i in _chunks:
+		if focus != null and _chebyshev(c, center) > UNLOAD_RADIUS:
+			continue
 		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
 		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
 	return Rect2i(lo * Iso.CHUNK_SIZE, (hi - lo + Vector2i.ONE) * Iso.CHUNK_SIZE)

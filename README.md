@@ -3,13 +3,14 @@
 Jeu mobile (Android) de survie post-apocalyptique en vue isométrique, inspiré de
 Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**.
 
-> État : **version 0.4**. Tous les graphismes sont des formes provisoires
-> dessinées par le code (aucun asset), faciles à remplacer plus tard.
+> État : **version 0.5**. Les graphismes sont générés par le code (textures
+> procédurales, aucun fichier d'image), faciles à remplacer par de vrais assets plus tard.
 
-![Menu](docs/captures/menu.png)
-![Base de nuit](docs/captures/base_nuit.png)
-![Pluie](docs/captures/pluie.png)
-![Ville](docs/captures/ville.png)
+![Départ](docs/captures/1_depart.png)
+![Zombies](docs/captures/2_zombies.png)
+![Ville](docs/captures/14_ville.png)
+![Base de nuit](docs/captures/7_base_nuit.png)
+![Menu](docs/captures/0_menu.png)
 
 ## Ce que contient le prototype
 
@@ -21,7 +22,7 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 | Inventaire en cases | 20 cases, piles, armes avec durabilité, consommer / équiper / jeter |
 | Loot | Caisses, frigos, épaves de voiture ; contenu tiré au sort selon la qualité de la zone (meilleur loin du départ) |
 | Bois | Frapper ou toucher un arbre donne du bois ; l'arbre tombe au 3e coup et reste coupé |
-| Zombies | Rôdeur, Coureur (rapide), Colosse (costaud, casse les murs) et boss **Mastodonte**. Les zones riches (loin du départ) sont gardées par les plus dangereux. Ils cassent les constructions qui les bloquent, viennent voir les bruits et lâchent parfois du butin |
+| Zombies | Contournent les murs pour vous atteindre (recherche de chemin A*) ; s'il n'y a aucun passage, ils cassent. Rôdeur, Coureur (rapide), Colosse (costaud, casse les murs) et boss **Mastodonte**. Les zones riches (loin du départ) sont gardées par les plus dangereux. Ils cassent les constructions qui les bloquent, viennent voir les bruits et lâchent parfois du butin |
 | Craft et déblocages | Bouton **Craft** : onglets Objets / Constructions. Chaque plan demande un niveau ; les plus avancés coûtent des points de déblocage (1 par niveau, façon ARK). Certains demandent d'être à côté d'un **établi** |
 | Constructions | Coffre, récupérateur d'eau, feu de camp (lumière, cuisson, on peut dormir à côté), mur en bois, mur renforcé, porte (tap pour ouvrir/fermer), barricade à pointes (blesse qui la frappe), lit (point de réapparition), établi, tourelle (tap pour la charger en balles 9mm, tire seule). Mode construction : fantôme vert/rouge, toucher le sol pour le déplacer, **Poser** / **Annuler** |
 | Armes | Mêlée : poings, couteau, batte, lance, hache (2 bois par coup). À feu : pistolet (balles 9mm) et fusil à pompe (cartouches, touche plusieurs cibles). Visée automatique, munitions, usure, et le bruit attire les zombies |
@@ -37,9 +38,11 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 | Lieux faits main | **Supermarché** (rayons de nourriture), **Hôpital Saint-Jean** (pharmacie), **Base militaire** (casiers d'armes et de munitions, zone la plus dangereuse). Leur nom s'affiche en entrant |
 | Carte | Monde en chunks de 16x16 cases, chargés autour du joueur et déchargés au loin : la carte est virtuellement infinie. Maison de départ faite main + forêts, routes et maisons procédurales |
 | XP | Gagnée en tuant, en fouillant, en coupant du bois ; un point de déblocage par niveau (pour le futur arbre de craft façon ARK) |
-| Menu principal | **Continuer** (affiche le jour et le niveau de la partie), **Nouvelle partie** (nouveau monde, demande confirmation si une partie existe), **Quitter** |
+| Graphismes | Textures de sol (herbe, terre, route, trottoir, parquet), murs en pierre / brique / bois / métal, trois sortes d'arbres, personnages détaillés (vêtements, cheveux, sac, arme), ombres et vignette, le tout généré par le code |
+| Menu principal | **3 emplacements de sauvegarde** : Jouer (jour, niveau, date), Nouvelle (confirmation si occupé), Effacer. **Rejoindre un ami (coop)**, **Quitter** |
+| Coop (réseau local) | Pause > **Coop : inviter des amis** ouvre la partie (jusqu'à 4 joueurs) et affiche l'adresse du téléphone. Les amis sur le même Wi-Fi font **Rejoindre un ami** et tapent cette adresse. Monde partagé : zombies, gibier, pillards, hordes, heure et météo viennent de l'hôte ; arbres coupés, constructions, portes, coffres et butins sont synchronisés. Chacun garde son personnage (sac, niveau) chez lui, par monde. L'hôte sauvegarde le monde |
 | Sauvegarde | Position, jauges, inventaire, heure, XP, arbres coupés, contenu des conteneurs, cadavres. Automatique toutes les minutes, au réveil, quand on quitte ou qu'on met l'appli en arrière-plan ; manuelle depuis le menu pause |
-| Menu pause | Bouton **II** en haut à droite (ou Échap, ou bouton retour Android) : Reprendre, Sauvegarder, Menu principal |
+| Menu pause | Bouton **II** en haut à droite (ou Échap, ou bouton retour Android) : Reprendre, Sauvegarder, Son, Coop, Menu principal. En coop, le jeu ne se met pas en pause |
 
 ## Ouvrir le projet (Windows, dossier `D:\The forest`)
 
@@ -103,6 +106,16 @@ hordes, pillards, faux alliés, coffres de base, météo, chasse, cuisine, lieux
 pause, sauvegarde puis rechargement). Le test utilise son propre fichier et ne
 touche pas à votre sauvegarde.
 Code de sortie 0 = tout est bon.
+
+Test du coop (deux instances sur la même machine) :
+```
+godot --headless --path . res://tests/net_test.tscn -- host &
+godot --headless --path . res://tests/net_test.tscn -- client
+```
+Vérifie la connexion, l'envoi du monde, les zombies de l'hôte qui blessent le
+client, un zombie tué par le client, l'XP reçue, un mur posé et un arbre coupé
+par le client qui arrivent chez l'hôte.
+
 `tests/screenshot.tscn` produit les captures de `docs/captures`.
 
 ## Architecture
@@ -116,6 +129,7 @@ scripts/
     weather.gd          météo et ses effets
     sfx.gd              sons synthétisés et ambiances
     world_state.gd      ce qui a changé dans le monde (base des sauvegardes et du multi)
+    net.gd              coop en réseau local (ENet) : connexion, synchro du monde et des entités
     save_manager.gd     sauvegarde JSON (user://saves/partie.json), sauvegarde auto, changement de scène
     progression.gd      XP, niveaux et plans débloqués
     recipes.gd          plans de fabrication et de construction (coûts, niveaux, points)
@@ -149,5 +163,5 @@ Choix qui préparent la suite :
 ## Prochaines étapes possibles
 
 Plus de lieux (prison, station-service, ferme), plus d'événements (convois, camps de survivants,
-otages), compagnons fidèles, véhicules, plusieurs emplacements de sauvegarde,
-pathfinding des zombies, sons, vrais graphismes, puis le coop.
+otages), compagnons fidèles, véhicules, vrais dessins (pack d'assets libre type Kenney ou
+graphiste), coop par Internet (aujourd'hui : même Wi-Fi seulement).

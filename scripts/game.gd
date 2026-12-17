@@ -56,6 +56,8 @@ func _ready() -> void:
 	if loaded:
 		player.from_data(SaveManager.pending_player)
 		SaveManager.pending_player = {}
+	elif Net.is_client():
+		player.position = Net.host_spawn + Vector2(40, 20)
 
 	_camera = Camera2D.new()
 	_camera.zoom = Vector2(1.2, 1.2)
@@ -77,6 +79,8 @@ func _ready() -> void:
 	director = ZombieDirector.new()
 	director.name = "ZombieDirector"
 	director.setup(player, chunks, entities)
+	# En coop, zombies, gibier et événements viennent de l'hôte.
+	director.enabled = not Net.is_client()
 	add_child(director)
 
 	hud = Hud.new()
@@ -97,7 +101,8 @@ func _ready() -> void:
 	events_director = EventDirector.new()
 	events_director.name = "EventDirector"
 	add_child(events_director)
-	events_director.setup(self)
+	if not Net.is_client():
+		events_director.setup(self)
 
 	controller = PlayerController.new()
 	controller.name = "PlayerController"
@@ -106,7 +111,7 @@ func _ready() -> void:
 
 	for id: String in WorldState.loose_containers:
 		var entry: Dictionary = WorldState.loose_containers[id]
-		_spawn_loose_container(id, entry["kind"], entry["pos"])
+		spawn_loose_container(id, entry["kind"], entry["pos"])
 	Events.loot_dropped.connect(func(pos: Vector2, items: Array) -> void:
 		spawn_loot("bag", pos, items))
 
@@ -117,7 +122,10 @@ func _ready() -> void:
 			SaveManager.save_game())
 	SaveManager.saved.connect(_on_saved)
 	SaveManager.game = self
-	if loaded:
+	Net.attach_game(self)
+	if Net.is_client():
+		Events.toast.emit("Coop : vous avez rejoint la partie")
+	elif loaded:
 		Events.toast.emit("Partie chargée — Jour %d" % GameTime.day)
 	else:
 		Events.toast.emit("Survivez. Fouillez la maison, coupez du bois.")
@@ -126,6 +134,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if SaveManager.game == self:
 		SaveManager.game = null
+	Net.detach_game(self)
 
 
 func _notification(what: int) -> void:
@@ -236,10 +245,11 @@ func spawn_loot(kind: String, pos: Vector2, items: Array) -> void:
 		return
 	var id := WorldState.new_id(kind)
 	WorldState.loose_containers[id] = {"kind": kind, "pos": pos}
-	_spawn_loose_container(id, kind, pos, items)
+	spawn_loose_container(id, kind, pos, items)
+	Net.loose_added(id, kind, pos, items)
 
 
-func _spawn_loose_container(id: String, kind: String, pos: Vector2, items: Array = []) -> void:
+func spawn_loose_container(id: String, kind: String, pos: Vector2, items: Array = []) -> void:
 	var box := LootContainer.new()
 	box.kind = kind
 	box.object_id = id

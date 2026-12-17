@@ -36,8 +36,72 @@ const HANDMADE := {
 
 ## Lieux importants faits main : nom, qualité (loot et danger) et plan.
 ## Légende en plus : M armoire à pharmacie, L casier militaire, S rayon,
-## V épave de voiture.
+## V épave de voiture, P pompe à essence, U voiture qui roule (sur route),
+## u pick-up qui roule (sur terre), H botte de foin.
 const PLACES := {
+	Vector2i(-2, 1): {
+		"name": "Station-service", "quality": 0.3,
+		"map": [
+			"gggggggggggggggg",
+			"gTggggggggggggTg",
+			"gg#########ggggg",
+			"gg#SS.S.SC#ggggg",
+			"gg#.......#ggggg",
+			"gg#F.S..S.#ggggg",
+			"gg####..###ggggg",
+			"pppppp..pppppppp",
+			"rrrrrrrrrrrrrrrr",
+			"rrPrrrPrrrPrrrrr",
+			"rrrrrrrrrrrrrrrr",
+			"rrrrUrrrrrrrrVrr",
+			"rrrrrrrrrrrrrrrr",
+			"pppppppppppppppp",
+			"ggggTggggggggTgg",
+			"gggggggggggggggg",
+		],
+	},
+	Vector2i(1, 3): {
+		"name": "Ferme des Peupliers", "quality": 0.2,
+		"map": [
+			"TgTgTgTgTgTgTgTg",
+			"gggggggggggggggg",
+			"g#######gddddddg",
+			"g#B...F#gddddddg",
+			"g#.....#gddddddg",
+			"g#C....#gddddddg",
+			"g###..##gddddddg",
+			"gggddddddddddddg",
+			"gggdgggggggggggg",
+			"g##########ggggg",
+			"g#HH...HH.#ggggg",
+			"g#H......C#gdudg",
+			"g#H...C...#gdddg",
+			"g####..####ggggg",
+			"gggggddgggggggTg",
+			"TgggggddggggTggg",
+		],
+	},
+	Vector2i(-4, -6): {
+		"name": "Prison de Valmont", "quality": 0.85,
+		"map": [
+			"#.#.#.#.#.#.#..#",
+			"#..............#",
+			"#.#B#B#B#B#B#..#",
+			"#.#.#.#.#.#.#..#",
+			"#.#.#.#.#.#.#..#",
+			"#..............#",
+			"#.###.######.L.#",
+			"#.#L#.#MM..#.L.#",
+			"#.#.#.#....#...#",
+			"#.....##..##...#",
+			"#..............#",
+			"#dddddddddddddd#",
+			"#ddddddCddddddd#",
+			"#dddddddddddddd#",
+			"#ddddVdddddCddd#",
+			"#######dd#######",
+		],
+	},
 	Vector2i(2, 0): {
 		"name": "Supermarché", "quality": 0.4,
 		"map": [
@@ -83,7 +147,7 @@ const PLACES := {
 	Vector2i(-6, 5): {
 		"name": "Base militaire", "quality": 0.95,
 		"map": [
-			"################",
+			"#.#.#.#.#.#.#..#",
 			"#rrrrrrrrrrrrrr#",
 			"#rLLLrrrrLLLrrr#",
 			"#rrrrrrrrrrrrrr#",
@@ -188,7 +252,7 @@ func generate_chunk(coord: Vector2i) -> Dictionary:
 	for n in objects.size():
 		var o: Dictionary = objects[n]
 		o["id"] = "%d_%d_%d" % [coord.x, coord.y, n]
-		if o["type"] in ["wall", "crate", "fridge", "car", "tree", "bed", "medical", "locker", "shelf"]:
+		if o["type"] in ["wall", "crate", "fridge", "car", "tree", "bed", "medical", "locker", "shelf", "pump", "hay"]:
 			blocked[o["tile"]] = o["id"]
 
 	return {
@@ -229,6 +293,18 @@ func _handmade_tile(ch: String, t: Vector2i, ground: PackedByteArray, i: int, ob
 		"V":
 			ground[i] = Ground.ROAD
 			objects.append({"type": "car", "tile": t})
+		"P":
+			ground[i] = Ground.ROAD
+			objects.append({"type": "pump", "tile": t})
+		"U":
+			ground[i] = Ground.ROAD
+			objects.append({"type": "vehicle", "tile": t, "model": "car"})
+		"u":
+			ground[i] = Ground.DIRT
+			objects.append({"type": "vehicle", "tile": t, "model": "pickup"})
+		"H":
+			ground[i] = Ground.FLOOR
+			objects.append({"type": "hay", "tile": t})
 		"T":
 			ground[i] = Ground.GRASS
 			objects.append({"type": "tree", "tile": t})

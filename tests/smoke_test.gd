@@ -153,6 +153,7 @@ func _run() -> void:
 	check(get_tree().get_nodes_in_group("zombies").size() >= 1, "le directeur fait apparaître des zombies")
 
 	await _content_tests(player)
+	await _v06_tests(player)
 
 	print("Pause")
 	main.hud.toggle_pause_menu()
@@ -519,3 +520,72 @@ func _content_tests(player: Player) -> void:
 	check(stranger.is_hostile() and items_after == items_before - 1, "le faux allié trahit et vole un objet")
 	stranger.queue_free()
 	await frames(2)
+
+
+func _v06_tests(player: Player) -> void:
+	print("Nouveaux lieux")
+	var gen := WorldGen.new(WorldState.world_seed)
+	var counts := {}
+	for coord: Vector2i in [Vector2i(-2, 1), Vector2i(1, 3), Vector2i(-4, -6)]:
+		for o: Dictionary in gen.generate_chunk(coord)["objects"]:
+			counts[o["type"]] = int(counts.get(o["type"], 0)) + 1
+	check(int(counts.get("pump", 0)) == 3, "station-service et ses pompes")
+	check(int(counts.get("hay", 0)) >= 5, "ferme et bottes de foin")
+	check(int(counts.get("vehicle", 0)) == 2, "deux véhicules qui roulent (voiture, pick-up)")
+	check(WorldGen.PLACES[Vector2i(-4, -6)]["name"] == "Prison de Valmont" and gen.zone_quality(Vector2i(-4, -6) * Iso.CHUNK_SIZE + Vector2i(8, 8)) > 0.8, "prison dangereuse")
+
+	print("Véhicules")
+	var home := player.global_position
+	var station := Vector2i(-2, 1) * Iso.CHUNK_SIZE
+	player.global_position = Iso.tile_center(station + Vector2i(7, 7))
+	main.chunks.load_around_now(player.global_position)
+	await frames(5)
+	var car: Vehicle = null
+	for v: Node in get_tree().get_nodes_in_group("vehicles"):
+		if v.global_position.distance_to(player.global_position) < 400.0:
+			car = v
+	check(car != null and WorldState.vehicles.has(car.vehicle_id), "voiture de la station enregistrée")
+	if car == null:
+		player.global_position = home
+		return
+	var pump: LootContainer = null
+	for node: Node in get_tree().get_nodes_in_group("interactable"):
+		if node is LootContainer and node.kind == "pump":
+			pump = node
+	check(pump != null and pump.inventory.count_of("fuel") >= 1, "jerrican dans la pompe")
+	car.entry["fuel"] = 0.0
+	car.interact(player)
+	check(player.vehicle == null, "réservoir vide : on ne démarre pas")
+	player.inventory.add_item("fuel", 1)
+	car.interact(player)
+	check(player.vehicle == car and car.fuel() >= 39.0 and player.inventory.count_of("fuel") == 0, "plein fait avec le jerrican, au volant")
+	var start := car.global_position
+	var fuel_start := car.fuel()
+	main.controller.set_physics_process(false)
+	player.move_input = Vector2(1, 0)
+	await frames(60)
+	player.move_input = Vector2.ZERO
+	main.controller.set_physics_process(true)
+	check(car.global_position.distance_to(start) > 50.0, "la voiture roule (%d px)" % car.global_position.distance_to(start))
+	check(car.fuel() < fuel_start, "consomme de l'essence")
+	check(player.global_position.distance_to(car.global_position) < 1.0, "le joueur est dans la voiture")
+	var hp_before := player.stats.health
+	player.take_damage(10.0)
+	check(absf((hp_before - player.stats.health) - 3.0) < 0.01, "la carrosserie protège")
+	var saved := WorldState.to_data()
+	check(WorldState.data_to_vec(saved["vehicles"][car.vehicle_id]["pos"]).distance_to(car.global_position) < 1.0, "position du véhicule sauvegardée")
+	car.interact(player)
+	check(player.vehicle == null and player.collision_layer != 0, "descendre du véhicule")
+	check(player.global_position.distance_to(car.global_position) > 20.0, "on descend à côté")
+
+	print("Largage")
+	var drop: LootContainer = main.events_director.supply_drop()
+	check(drop != null and drop.inventory.count_of("fuel") + drop.inventory.count_of("bandage") + drop.inventory.count_of("ammo_9mm") + drop.inventory.count_of("shells") + drop.inventory.count_of("canned_food") + drop.inventory.count_of("water") + drop.inventory.count_of("pistol") + drop.inventory.count_of("shotgun") + drop.inventory.count_of("axe") >= 4, "caisse larguée bien remplie")
+	check(get_tree().get_nodes_in_group("zombies").size() >= 1, "des zombies gardent le largage")
+	for z: Node in get_tree().get_nodes_in_group("zombies"):
+		z.queue_free()
+	if drop != null:
+		drop.inventory.take_all()
+	player.global_position = home
+	main.chunks.load_around_now(home)
+	await frames(5)

@@ -3,13 +3,14 @@
 Jeu mobile (Android) de survie post-apocalyptique en vue isométrique, inspiré de
 Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**.
 
-> État : **version 0.5**. Les graphismes sont générés par le code (textures
+> État : **version 0.6**. Les graphismes sont générés par le code (textures
 > procédurales, aucun fichier d'image), faciles à remplacer par de vrais assets plus tard.
 
 ![Départ](docs/captures/1_depart.png)
 ![Zombies](docs/captures/2_zombies.png)
 ![Ville](docs/captures/14_ville.png)
 ![Base de nuit](docs/captures/7_base_nuit.png)
+![En voiture](docs/captures/18_voiture.png)
 ![Menu](docs/captures/0_menu.png)
 
 ## Ce que contient le prototype
@@ -35,7 +36,9 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 | Chasse et cuisine | Lapins et cerfs s'enfuient quand on approche ; ils donnent de la viande crue (risque d'être malade) à griller au **feu de camp** |
 | Villes | Villes procédurales avec un nom (Saint-Aubin près du départ, puis Montclair, Valbonne...) : rues, trottoirs, maisons, magasins, immeubles, pharmacies, commissariats (armes), garages, parcs et parkings. Plus de zombies et meilleur loot qu'en campagne |
 | Sons | Tous fabriqués par le code : tirs, coups, haches, gémissements de zombies, blessures, craft, construction, porte, montée de niveau, cor de horde, pluie, tonnerre, vent la nuit. **Son : activé/coupé** dans le menu pause (réglage gardé) |
-| Lieux faits main | **Supermarché** (rayons de nourriture), **Hôpital Saint-Jean** (pharmacie), **Base militaire** (casiers d'armes et de munitions, zone la plus dangereuse). Leur nom s'affiche en entrant |
+| Lieux faits main | **Supermarché** (rayons de nourriture), **Hôpital Saint-Jean** (pharmacie), **Base militaire** (casiers d'armes et de munitions, zone la plus dangereuse), **Station-service** (pompes à essence, boutique, une voiture), **Ferme des Peupliers** (grange, bottes de foin, champs, un pick-up), **Prison de Valmont** (cellules, armurerie, infirmerie, très dangereuse). Leur nom s'affiche en entrant |
+| Véhicules | Voiture et pick-up. Toucher le véhicule pour monter, le retoucher pour descendre ; on conduit au joystick. Consomme de l'essence (jerricans dans les pompes, garages, pillards) : toucher le véhicule avec un jerrican fait le plein. Renverse les zombies, protège (dégâts réduits), mais le moteur fait du bruit. Position et essence sauvegardées, synchronisées en coop |
+| Largage | Certains jours vers 13 h, un avion largue une caisse militaire au loin (munitions, soins, armes, essence) ; une flèche orange indique sa direction. Des zombies rôdent autour |
 | Carte | Monde en chunks de 16x16 cases, chargés autour du joueur et déchargés au loin : la carte est virtuellement infinie. Maison de départ faite main + forêts, routes et maisons procédurales |
 | XP | Gagnée en tuant, en fouillant, en coupant du bois ; un point de déblocage par niveau (pour le futur arbre de craft façon ARK) |
 | Graphismes | Textures de sol (herbe, terre, route, trottoir, parquet), murs en pierre / brique / bois / métal, trois sortes d'arbres, personnages détaillés (vêtements, cheveux, sac, arme), ombres et vignette, le tout généré par le code |
@@ -162,6 +165,5 @@ Choix qui préparent la suite :
 
 ## Prochaines étapes possibles
 
-Plus de lieux (prison, station-service, ferme), plus d'événements (convois, camps de survivants,
-otages), compagnons fidèles, véhicules, vrais dessins (pack d'assets libre type Kenney ou
+Plus de lieux, plus d'événements (convois, camps de survivants, otages), compagnons fidèles, vrais dessins (pack d'assets libre type Kenney ou
 graphiste), coop par Internet (aujourd'hui : même Wi-Fi seulement).

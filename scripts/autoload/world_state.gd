@@ -11,6 +11,7 @@ signal object_removed(id: String)
 signal structure_added(entry: Dictionary)
 signal structure_removed(id: String, tile: Vector2i)
 signal container_stored(id: String, inventory: Inventory)
+signal vehicle_added(id: String)
 
 var world_seed := 1337
 ## id d'objet -> true (arbres coupés, objets détruits...)
@@ -25,6 +26,9 @@ var loose_containers := {}
 ## Constructions du joueur, rangées par chunk pour ne charger que les proches :
 ## clé de chunk "x,y" -> {id -> {"type", "tile": Vector2i, "hp", "data": {}}}
 var structures := {}
+## Véhicules (ils se déplacent, donc hors des chunks) :
+## id -> {"model": String, "pos": Vector2, "fuel": float}
+var vehicles := {}
 
 var _next_id := 0
 
@@ -37,6 +41,7 @@ func reset(seed_value: int = -1) -> void:
 	beds.clear()
 	loose_containers.clear()
 	structures.clear()
+	vehicles.clear()
 	_next_id = 0
 
 
@@ -90,6 +95,18 @@ func nearest_bed(from: Vector2) -> Variant:
 			best_dist = d
 			best = pos
 	return best
+
+
+# --- Véhicules -------------------------------------------------------------------
+
+## Un véhicule généré avec la carte est enregistré à sa première apparition,
+## avec un fond d'essence ; ensuite c'est sa position sauvegardée qui compte.
+func ensure_vehicle(id: String, model: String, pos: Vector2) -> void:
+	if vehicles.has(id):
+		return
+	var fuel := float(absi(hash(id + str(world_seed))) % 30 + 10)
+	vehicles[id] = {"model": model, "pos": pos, "fuel": fuel}
+	vehicle_added.emit(id)
 
 
 # --- Constructions -------------------------------------------------------------
@@ -148,6 +165,10 @@ func to_data() -> Dictionary:
 	for id: String in loose_containers:
 		var entry: Dictionary = loose_containers[id]
 		loose_data[id] = {"kind": entry["kind"], "pos": _vec_to_data(entry["pos"])}
+	var vehicle_data := {}
+	for id: String in vehicles:
+		var v: Dictionary = vehicles[id]
+		vehicle_data[id] = {"model": v["model"], "pos": _vec_to_data(v["pos"]), "fuel": v["fuel"]}
 	var structure_data: Array = []
 	for key: String in structures:
 		for entry: Dictionary in structures[key].values():
@@ -164,6 +185,7 @@ func to_data() -> Dictionary:
 		"beds": bed_data,
 		"loose_containers": loose_data,
 		"structures": structure_data,
+		"vehicles": vehicle_data,
 	}
 
 
@@ -189,6 +211,10 @@ func from_data(data: Dictionary) -> void:
 	for id: String in loose_data:
 		var entry: Dictionary = loose_data[id]
 		loose_containers[id] = {"kind": str(entry.get("kind", "corpse")), "pos": data_to_vec(entry.get("pos"))}
+	var vehicle_data: Dictionary = data.get("vehicles", {})
+	for id: String in vehicle_data:
+		var v: Dictionary = vehicle_data[id]
+		vehicles[id] = {"model": str(v.get("model", "car")), "pos": data_to_vec(v.get("pos")), "fuel": float(v.get("fuel", 0.0))}
 	for entry: Dictionary in data.get("structures", []):
 		var t: Array = entry.get("tile", [0, 0])
 		var tile := Vector2i(int(t[0]), int(t[1]))

@@ -45,6 +45,10 @@ const ITEMS := {
 		"name": "Tissu", "kind": "material", "stack": 20,
 		"color": Color(0.80, 0.75, 0.65),
 	},
+	"fuel": {
+		"name": "Jerrican d'essence", "kind": "material", "stack": 3,
+		"color": Color(0.80, 0.15, 0.12),
+	},
 	"ammo_9mm": {
 		"name": "Balles 9mm", "kind": "ammo", "stack": 30,
 		"color": Color(0.85, 0.70, 0.30),
@@ -87,15 +91,18 @@ const FISTS := {"name": "Poings", "damage": 7.0, "range": 58.0, "cooldown": 0.50
 ## Tables pondérées [id, poids]. Plus la zone est dangereuse, meilleur est le loot.
 const LOOT_TABLES := {
 	"poor": [["chips", 30], ["water", 20], ["soda", 12], ["canned_food", 8], ["bandage", 6], ["scrap", 12], ["cloth", 12], ["knife", 2]],
-	"medium": [["chips", 15], ["water", 20], ["soda", 10], ["canned_food", 18], ["bandage", 12], ["scrap", 14], ["cloth", 10], ["knife", 6], ["bat", 4], ["ammo_9mm", 5], ["pistol", 1]],
+	"medium": [["chips", 15], ["water", 20], ["soda", 10], ["canned_food", 18], ["bandage", 12], ["scrap", 14], ["cloth", 10], ["knife", 6], ["bat", 4], ["ammo_9mm", 5], ["pistol", 1], ["fuel", 3]],
 	"rich": [["water", 18], ["canned_food", 22], ["bandage", 18], ["scrap", 12], ["cloth", 8], ["knife", 6], ["bat", 8], ["ammo_9mm", 12], ["shells", 8], ["pistol", 4], ["shotgun", 2]],
 	"fridge": [["water", 30], ["soda", 25], ["canned_food", 20], ["chips", 10]],
 	"medical": [["bandage", 40], ["cloth", 20], ["water", 15], ["soda", 5]],
 	"locker": [["ammo_9mm", 25], ["shells", 15], ["pistol", 10], ["shotgun", 6], ["knife", 8], ["bat", 5], ["bandage", 10], ["scrap", 10]],
+	"pump": [["fuel", 60], ["soda", 15], ["chips", 15], ["scrap", 10]],
+	"hay": [["wood", 35], ["cloth", 30], ["water", 15], ["raw_meat", 10], ["scrap", 10]],
+	"supply": [["ammo_9mm", 18], ["shells", 12], ["bandage", 18], ["canned_food", 18], ["water", 14], ["fuel", 8], ["pistol", 5], ["shotgun", 4], ["axe", 3]],
 	"shelf": [["chips", 25], ["canned_food", 25], ["water", 20], ["soda", 15], ["cloth", 5]],
 	## Butin sur les zombies et les pillards.
 	"zombie": [["cloth", 30], ["scrap", 20], ["chips", 10], ["bandage", 8], ["ammo_9mm", 6]],
-	"bandit": [["ammo_9mm", 30], ["shells", 10], ["bandage", 15], ["canned_food", 15], ["water", 15], ["pistol", 6], ["shotgun", 2]],
+	"bandit": [["fuel", 8], ["ammo_9mm", 30], ["shells", 10], ["bandage", 15], ["canned_food", 15], ["water", 15], ["pistol", 6], ["shotgun", 2]],
 	"boss": [["ammo_9mm", 20], ["shells", 15], ["bandage", 15], ["shotgun", 8], ["pistol", 8], ["canned_food", 10]],
 }
 

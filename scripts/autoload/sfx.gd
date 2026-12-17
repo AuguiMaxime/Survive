@@ -140,6 +140,8 @@ func _build_sounds() -> void:
 	_streams["horde"] = _wav(_horn())
 	_streams["thunder"] = _wav(_thunder(rng))
 	_streams["eat"] = _wav(_knocks(rng, 2, 220.0))
+	_streams["engine"] = _wav(_tone(0.8, 50.0, 95.0, 1.5, 0.5, true, 7.0))
+	_streams["plane"] = _wav(_tone(3.0, 120.0, 85.0, 0.5, 0.35, false, 3.0))
 	var rain := _wav(_noise_loop(rng, 2.0, 0.55, 0.32, 0.0))
 	rain.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	rain.loop_end = int(RATE * 2.0)

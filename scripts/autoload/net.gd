@@ -207,7 +207,7 @@ func _process(delta: float) -> void:
 	if _state_timer <= 0.0:
 		_state_timer = STATE_INTERVAL
 		var p: Player = game.player
-		_player_state.rpc(p.global_position, p.facing, p.is_dead, p.is_sleeping, p.get_weapon().has("ammo"))
+		_player_state.rpc(p.global_position, p.facing, p.is_dead, p.is_sleeping, p.get_weapon().has("ammo"), p.vehicle != null)
 	if is_host():
 		_entity_timer -= delta
 		if _entity_timer <= 0.0:
@@ -220,7 +220,7 @@ func _process(delta: float) -> void:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _player_state(pos: Vector2, facing: Vector2, dead: bool, sleeping: bool, gun: bool) -> void:
+func _player_state(pos: Vector2, facing: Vector2, dead: bool, sleeping: bool, gun: bool, driving: bool) -> void:
 	if game == null:
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -233,7 +233,7 @@ func _player_state(pos: Vector2, facing: Vector2, dead: bool, sleeping: bool, gu
 		remote.position = pos
 		game.entities.add_child(remote)
 		_remote_players[id] = remote
-	remote.apply_net_state(pos, facing, dead, sleeping, gun)
+	remote.apply_net_state(pos, facing, dead, sleeping, gun, driving)
 
 
 func remote_player(peer: int) -> Player:
@@ -456,6 +456,24 @@ func _container_changed(id: String, slots: Array) -> void:
 		WorldState.store_container(id, inventory)
 	inventory.from_data(slots)
 	_applying = false
+
+
+## Véhicule conduit par le joueur local : position envoyée aux autres.
+func vehicle_moved(id: String, pos: Vector2, facing: Vector2, fuel: float) -> void:
+	if is_online():
+		_vehicle_moved.rpc(id, pos, facing, fuel)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _vehicle_moved(id: String, pos: Vector2, facing: Vector2, fuel: float) -> void:
+	if not WorldState.vehicles.has(id):
+		return
+	var v: Dictionary = WorldState.vehicles[id]
+	v["pos"] = pos
+	v["fuel"] = fuel
+	for node: Node in get_tree().get_nodes_in_group("vehicles"):
+		if node.get("vehicle_id") == id:
+			node.call("apply_net_state", pos, facing, fuel)
 
 
 ## Butin ou cadavre posé au sol.

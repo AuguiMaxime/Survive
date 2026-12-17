@@ -30,6 +30,7 @@ var _camera: Camera2D
 var _wall_fade_timer := 0.0
 var _last_chunk := Vector2i(1 << 30, 0)
 var _last_town := ""
+var _vehicles := {}
 
 
 func _ready() -> void:
@@ -68,7 +69,10 @@ func _ready() -> void:
 	_camera.reset_smoothing()
 
 	chunks.setup(gen, player)
+	WorldState.vehicle_added.connect(spawn_vehicle)
 	chunks.load_around_now(player.global_position)
+	for id: String in WorldState.vehicles:
+		spawn_vehicle(id)
 
 	pathfinder = Pathfinder.new()
 	pathfinder.name = "Pathfinder"
@@ -202,6 +206,11 @@ func on_world_tap(screen_pos: Vector2) -> void:
 		build.set_target_world(screen_to_world(screen_pos))
 		return
 	var target := find_interactable_near(screen_to_world(screen_pos))
+	if player.vehicle != null:
+		# En voiture : toucher le véhicule pour descendre.
+		if target == player.vehicle:
+			player.vehicle.interact(player)
+		return
 	if target != null:
 		player.set_interact_target(target)
 
@@ -237,6 +246,15 @@ func respawn_player() -> void:
 	director.clear_near(pos, 500.0)
 	player.respawn_at(pos)
 	_camera.reset_smoothing()
+
+
+func spawn_vehicle(id: String) -> void:
+	if _vehicles.has(id) or not WorldState.vehicles.has(id):
+		return
+	var v := Vehicle.new()
+	v.setup(id, chunks)
+	entities.add_child(v)
+	_vehicles[id] = v
 
 
 ## Cadavre ou sac de butin au sol. Son contenu vit dans WorldState (sauvegardé).

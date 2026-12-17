@@ -55,7 +55,11 @@ func _make_object(o: Dictionary) -> Node2D:
 			var bed := Bed.new()
 			bed.object_id = o["id"]
 			return bed
-		"crate", "fridge", "car", "medical", "locker", "shelf":
+		"vehicle":
+			# Les véhicules bougent : ils vivent hors des chunks (WorldState.vehicles).
+			WorldState.ensure_vehicle(o["id"], o.get("model", "car"), Iso.tile_center(o["tile"]))
+			return null
+		"crate", "fridge", "car", "medical", "locker", "shelf", "pump", "hay":
 			var box := LootContainer.new()
 			box.object_id = o["id"]
 			box.kind = o["type"]

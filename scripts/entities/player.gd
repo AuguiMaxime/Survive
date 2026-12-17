@@ -29,6 +29,10 @@ var net_name := ""
 var shirt_color := Color(0.22, 0.42, 0.75)
 var _net_pos := Vector2.ZERO
 var _net_gun := false
+## Véhicule conduit (null = à pied).
+var vehicle: Node2D = null
+var _saved_layers := Vector2i.ZERO
+var _net_driving := false
 
 var _attack_cd := 0.0
 var _swing := 0.0
@@ -61,7 +65,8 @@ func _ready() -> void:
 
 
 ## Coop : état envoyé par la machine du joueur distant.
-func apply_net_state(pos: Vector2, new_facing: Vector2, dead: bool, sleeping: bool, gun: bool) -> void:
+func apply_net_state(pos: Vector2, new_facing: Vector2, dead: bool, sleeping: bool, gun: bool, driving := false) -> void:
+	_net_driving = driving
 	_net_pos = pos
 	facing = new_facing
 	is_dead = dead
@@ -121,6 +126,10 @@ func _physics_process(delta: float) -> void:
 			global_position += step * minf(1.0, delta * 12.0)
 		if step.length() > 1.0:
 			_walk_anim += delta * 12.0
+		return
+	if vehicle != null:
+		velocity = Vector2.ZERO
+		global_position = vehicle.global_position
 		return
 	if is_dead:
 		velocity = Vector2.ZERO
@@ -253,7 +262,43 @@ func try_attack_target(target: Node2D) -> void:
 
 
 func _can_attack() -> bool:
-	return not is_dead and not is_sleeping and _attack_cd <= 0.0
+	return not is_dead and not is_sleeping and vehicle == null and _attack_cd <= 0.0
+
+
+## Flèche vers le largage de ravitaillement le plus proche (s'il est loin).
+func _draw_supply_arrow() -> void:
+	if remote_peer != 0:
+		return
+	var best: Node2D = null
+	var best_dist := 2500.0
+	for drop: Node2D in get_tree().get_nodes_in_group("supply_drops"):
+		var d := global_position.distance_to(drop.global_position)
+		if d < best_dist:
+			best_dist = d
+			best = drop
+	if best == null or best_dist < 160.0:
+		return
+	var dir := (best.global_position - global_position).normalized()
+	var tip := Vector2(0, -20) + dir * 56.0
+	var side := dir.orthogonal() * 7.0
+	draw_colored_polygon(PackedVector2Array([tip, tip - dir * 14.0 + side, tip - dir * 14.0 - side]), Color(1.0, 0.75, 0.2, 0.9))
+
+
+# --- Véhicule -----------------------------------------------------------------
+
+func enter_vehicle(v: Node2D) -> void:
+	vehicle = v
+	interact_target = null
+	_saved_layers = Vector2i(collision_layer, collision_mask)
+	collision_layer = 0
+	collision_mask = 0
+
+
+func exit_vehicle(pos: Vector2) -> void:
+	vehicle = null
+	global_position = pos
+	collision_layer = _saved_layers.x
+	collision_mask = _saved_layers.y
 
 
 func _start_attack(weapon: Dictionary) -> void:
@@ -310,6 +355,8 @@ func take_damage(amount: float, _attacker: Node2D = null) -> void:
 	if remote_peer != 0:
 		Net.damage_remote_player(remote_peer, amount)
 		return
+	if vehicle != null:
+		amount *= 0.3  # la carrosserie protège
 	_hit_flash = 0.2
 	Sfx.play("hurt", global_position, -2.0, 0.35)
 	if is_sleeping:
@@ -388,6 +435,8 @@ func wake_up() -> void:
 
 
 func _on_died() -> void:
+	if vehicle != null:
+		vehicle.call("get_out")
 	is_dead = true
 	interact_target = null
 	if is_sleeping:
@@ -408,7 +457,7 @@ func respawn_at(pos: Vector2) -> void:
 
 func to_data() -> Dictionary:
 	return {
-		"position": [global_position.x, global_position.y],
+		"position": [global_position.x, global_position.y + (40.0 if vehicle != null else 0.0)],
 		"stats": stats.to_data(),
 		"inventory": inventory.to_data(),
 		"equipped": equipped_index,
@@ -431,6 +480,8 @@ func from_data(data: Dictionary) -> void:
 # --- Dessin provisoire (placeholder) ---------------------------------------
 
 func _draw() -> void:
+	if vehicle != null or _net_driving:
+		return  # dans le véhicule
 	CharacterArt.draw_shadow(self, 14.0)
 	if is_dead:
 		draw_rect(Rect2(-18, -8, 36, 12), Color(0.35, 0.1, 0.1))
@@ -450,6 +501,7 @@ func _draw() -> void:
 		"hair": Color(0.3, 0.2, 0.1), "facing": facing, "walk": _walk_anim,
 		"flash": _hit_flash > 0.0, "backpack": true, "gun": weapon.has("ammo") or _net_gun,
 	})
+	_draw_supply_arrow()
 	if _tracer_time > 0.0:
 		for tracer: Vector2 in _tracers:
 			draw_line(Vector2(0, -26), tracer, Color(1.0, 0.9, 0.5, 0.9), 2.0)

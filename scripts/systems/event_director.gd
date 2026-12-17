@@ -27,6 +27,9 @@ func _on_hour(hour: int) -> void:
 	if player.is_dead or player.is_sleeping and hour != 21:
 		return
 	var day := GameTime.day
+	if hour == 13 and day >= 2 and randf() < 0.35:
+		supply_drop()
+		return
 	if hour == 21 and day >= 2 and randf() < minf(0.25 + 0.1 * (day - 2), 0.8):
 		start_horde()
 	elif hour >= 8 and hour <= 18:
@@ -59,6 +62,35 @@ func start_horde(size: int = -1) -> Array:
 	Events.toast.emit("Une horde arrive par %s ! (%d zombies)" % [direction, horde.size()])
 	Sfx.play("horde")
 	return horde
+
+
+## Largage de ravitaillement : une caisse militaire tombe au loin, avec de
+## bonnes affaires... et quelques zombies attirés par le bruit de l'avion.
+func supply_drop() -> LootContainer:
+	var angle := randf() * TAU
+	for attempt in 12:
+		var a := angle + randf_range(-0.4, 0.4)
+		var pos := player.global_position + Vector2(cos(a), sin(a) * 0.6) * randf_range(500.0, 750.0)
+		if not chunks.is_walkable(pos) or chunks.is_indoors(pos):
+			continue
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		var items := ItemDB.roll_loot(0.9, rng, "supply")
+		while items.size() < 4:
+			items.append_array(ItemDB.roll_loot(0.9, rng, "supply"))
+		game.spawn_loot("supply", pos, items)
+		for i in randi_range(3, 5):
+			var zpos := pos + Vector2.from_angle(randf() * TAU) * randf_range(60.0, 140.0)
+			if chunks.is_walkable(zpos):
+				zombies.spawn_at(zpos, "runner" if randf() < 0.3 else "walker")
+		var direction: String = DIRECTIONS[int(round(a / (PI / 2.0))) % 4]
+		Events.toast.emit("Un avion largue du ravitaillement par %s !" % direction)
+		Sfx.play("plane")
+		for node: Node in get_tree().get_nodes_in_group("supply_drops"):
+			if node.global_position.distance_to(pos) < 1.0:
+				return node
+		return null
+	return null
 
 
 func spawn_bandits(count: int = -1) -> Array:

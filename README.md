@@ -3,7 +3,7 @@
 Jeu mobile (Android) de survie post-apocalyptique en vue isométrique, inspiré de
 Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**.
 
-> État : **version 0.6**. Les graphismes sont générés par le code (textures
+> État : **version 0.7**. Les graphismes sont générés par le code (textures
 > procédurales, aucun fichier d'image), faciles à remplacer par de vrais assets plus tard.
 
 ![Départ](docs/captures/1_depart.png)
@@ -11,6 +11,7 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 ![Ville](docs/captures/14_ville.png)
 ![Base de nuit](docs/captures/7_base_nuit.png)
 ![En voiture](docs/captures/18_voiture.png)
+![Camp de survivants](docs/captures/20_camp.png)
 ![Menu](docs/captures/0_menu.png)
 
 ## Ce que contient le prototype
@@ -38,6 +39,9 @@ Project Zomboid en plus simple. Moteur : **Godot 4.7.2**, langage : **GDScript**
 | Sons | Tous fabriqués par le code : tirs, coups, haches, gémissements de zombies, blessures, craft, construction, porte, montée de niveau, cor de horde, pluie, tonnerre, vent la nuit. **Son : activé/coupé** dans le menu pause (réglage gardé) |
 | Lieux faits main | **Supermarché** (rayons de nourriture), **Hôpital Saint-Jean** (pharmacie), **Base militaire** (casiers d'armes et de munitions, zone la plus dangereuse), **Station-service** (pompes à essence, boutique, une voiture), **Ferme des Peupliers** (grange, bottes de foin, champs, un pick-up), **Prison de Valmont** (cellules, armurerie, infirmerie, très dangereuse). Leur nom s'affiche en entrant |
 | Véhicules | Voiture et pick-up. Toucher le véhicule pour monter, le retoucher pour descendre ; on conduit au joystick. Consomme de l'essence (jerricans dans les pompes, garages, pillards) : toucher le véhicule avec un jerrican fait le plein. Renverse les zombies, protège (dégâts réduits), mais le moteur fait du bruit. Position et essence sauvegardées, synchronisées en coop |
+| Camps de survivants | Palissade en bois, tentes, feu de camp (cuisine, sommeil). Les habitants défendent le camp contre les zombies. Le **marchand** propose 4 échanges (ferraille contre balles, tissu contre bandage...). Un habitant peut vous rejoindre : c'est un **compagnon fidèle**, il ne trahit jamais. Le Camp de l'Espoir est juste au nord-ouest du départ ; d'autres sont dispersés dans le monde |
+| Camps de pillards | Repaires gardés par 4 ou 5 pillards armés qui ne s'éloignent pas trop de chez eux, avec des caisses de butin. Les pillards tués ne reviennent pas |
+| Compagnons | Toucher un compagnon : « Suis-moi » ou « Garde cet endroit » (il reste en poste et tire sur les zombies), « Nos routes se séparent ». Ils se soignent avec le temps et sont sauvegardés. Les inconnus croisés en route, eux, peuvent encore être des traîtres |
 | Largage | Certains jours vers 13 h, un avion largue une caisse militaire au loin (munitions, soins, armes, essence) ; une flèche orange indique sa direction. Des zombies rôdent autour |
 | Carte | Monde en chunks de 16x16 cases, chargés autour du joueur et déchargés au loin : la carte est virtuellement infinie. Maison de départ faite main + forêts, routes et maisons procédurales |
 | XP | Gagnée en tuant, en fouillant, en coupant du bois ; un point de déblocage par niveau (pour le futur arbre de craft façon ARK) |
@@ -165,5 +169,5 @@ Choix qui préparent la suite :
 
 ## Prochaines étapes possibles
 
-Plus de lieux, plus d'événements (convois, camps de survivants, otages), compagnons fidèles, vrais dessins (pack d'assets libre type Kenney ou
+Plus de lieux, plus d'événements (convois, otages, attaques de camps), donner de l'équipement aux compagnons, vrais dessins (pack d'assets libre type Kenney ou
 graphiste), coop par Internet (aujourd'hui : même Wi-Fi seulement).

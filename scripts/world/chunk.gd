@@ -8,6 +8,7 @@ var ground: PackedByteArray
 var blocked: Dictionary
 var quality := 0.0
 var is_town := false
+var camp := ""
 
 
 func build(data: Dictionary) -> void:
@@ -17,6 +18,7 @@ func build(data: Dictionary) -> void:
 	blocked = data["blocked"]
 	quality = data["quality"]
 	is_town = data.get("town", false)
+	camp = data.get("camp", "")
 
 	var ground_node := ChunkGround.new()
 	ground_node.setup(coord, ground)
@@ -45,7 +47,7 @@ func _make_object(o: Dictionary) -> Node2D:
 	match o["type"]:
 		"wall":
 			var wall := WallBlock.new()
-			wall.wall_material = "brick" if is_town else "stone"
+			wall.wall_material = "wood" if camp != "" else ("brick" if is_town else "stone")
 			return wall
 		"tree":
 			var tree := TreeObject.new()
@@ -55,6 +57,15 @@ func _make_object(o: Dictionary) -> Node2D:
 			var bed := Bed.new()
 			bed.object_id = o["id"]
 			return bed
+		"tent", "fire":
+			var prop := CampProp.new()
+			prop.kind = o["type"]
+			return prop
+		"npc":
+			# Les habitants des camps sont créés par la scène de jeu (ils bougent).
+			_npc_requests.append([o["id"], o["role"], Iso.tile_center(o["tile"])])
+			Events.npc_requested.emit(o["id"], o["role"], Iso.tile_center(o["tile"]))
+			return null
 		"vehicle":
 			# Les véhicules bougent : ils vivent hors des chunks (WorldState.vehicles).
 			WorldState.ensure_vehicle(o["id"], o.get("model", "car"), Iso.tile_center(o["tile"]))
@@ -66,6 +77,16 @@ func _make_object(o: Dictionary) -> Node2D:
 			box.quality = quality
 			return box
 	return null
+
+
+var _npc_requests: Array = []
+
+
+## Redemande les habitants de ce chunk (scène de jeu prête après le chargement).
+func request_npcs() -> void:
+	for r: Array in _npc_requests:
+		if not WorldState.is_removed(r[0]):
+			Events.npc_requested.emit(r[0], r[1], r[2])
 
 
 func get_ground(t: Vector2i) -> int:

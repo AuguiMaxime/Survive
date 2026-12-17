@@ -14,3 +14,5 @@ signal crafting_requested
 signal dialog_requested(text: String, options: Array)
 ## Un passage s'ouvre ou se ferme (porte...) : les chemins sont à recalculer.
 signal terrain_changed
+## Un chunk contient un habitant de camp (marchand, survivant, pillard) : id, rôle, position.
+signal npc_requested(id: String, role: String, pos: Vector2)

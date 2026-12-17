@@ -167,6 +167,50 @@ const PLACES := {
 	},
 }
 
+## Camps de survivants (palissade en bois). Légende en plus : W tente, O feu,
+## N habitant, R marchand, X pillard.
+const CAMP_MAPS := {
+	"friendly": [
+		"gggTggggggggTggg",
+		"gg############gg",
+		"gg#WddddddddW#gg",
+		"gg#ddNddddNdd#gg",
+		"gg#dddddddddd#gg",
+		"gg#WddOddddRd#gg",
+		"gg#ddNddddCdd#gg",
+		"gg#dddddddddd#gg",
+		"gg#WddddddddW#gg",
+		"gg#####dd#####gg",
+		"gggggggddggggggg",
+		"gggggggddggggggg",
+		"ggTggggddggggTgg",
+		"gggggggddggggggg",
+		"gTggggggggggggTg",
+		"gggggggggggggggg",
+	],
+	"bandit": [
+		"gggggggggTgggggg",
+		"gg##.#####.###gg",
+		"gg#WddddddddW#gg",
+		"gg#ddXddddXdd#gg",
+		"gg.dddCddCddd.gg",
+		"gg#WddOddddXd#gg",
+		"gg#ddCddddCdd#gg",
+		"gg#ddddXdddCd#gg",
+		"gg#WddddddddW#gg",
+		"gg#####dd#####gg",
+		"gggggggddggggggg",
+		"gggggggddggggggg",
+		"ggTggggddggggTgg",
+		"gggggggddggggggg",
+		"gTggggggggggggTg",
+		"gggggggggggggggg",
+	],
+}
+const CAMP_NAMES := ["Camp de l'Espoir", "Refuge du Lac", "Camp des Saules", "Fort Bellevue", "Abri du Moulin", "Camp de la Clairière"]
+const BANDIT_CAMP_NAMES := ["Repaire des Corbeaux", "Camp des Écorcheurs", "Nid des Vautours", "Planque des Loups"]
+const FIRST_CAMP := Vector2i(-3, -2)
+
 ## Villes procédurales : une ville possible par carré de TOWN_CELL x TOWN_CELL chunks.
 const TOWN_CELL := 8
 const TOWN_NAMES := [
@@ -224,7 +268,10 @@ func generate_chunk(coord: Vector2i) -> Dictionary:
 	rng.seed = hash(Vector3i(coord.x, coord.y, world_seed))
 
 	var handmade: Array = HANDMADE.get(coord, PLACES.get(coord, {}).get("map", []))
-	if handmade.is_empty() and not town_at_chunk(coord).is_empty():
+	var camp := camp_at_chunk(coord)
+	if handmade.is_empty() and not camp.is_empty():
+		handmade = CAMP_MAPS[camp["kind"]]
+	elif handmade.is_empty() and not town_at_chunk(coord).is_empty():
 		handmade = _town_map(rng)
 	var house := Rect2i()
 	if handmade.is_empty():
@@ -252,7 +299,7 @@ func generate_chunk(coord: Vector2i) -> Dictionary:
 	for n in objects.size():
 		var o: Dictionary = objects[n]
 		o["id"] = "%d_%d_%d" % [coord.x, coord.y, n]
-		if o["type"] in ["wall", "crate", "fridge", "car", "tree", "bed", "medical", "locker", "shelf", "pump", "hay"]:
+		if o["type"] in ["wall", "crate", "fridge", "car", "tree", "bed", "medical", "locker", "shelf", "pump", "hay", "tent"]:
 			blocked[o["tile"]] = o["id"]
 
 	return {
@@ -261,7 +308,8 @@ func generate_chunk(coord: Vector2i) -> Dictionary:
 		"objects": objects,
 		"blocked": blocked,
 		"quality": zone_quality(origin + Vector2i(size / 2, size / 2)),
-		"town": not town_at_chunk(coord).is_empty() and not PLACES.has(coord),
+		"town": not town_at_chunk(coord).is_empty() and not PLACES.has(coord) and camp.is_empty(),
+		"camp": camp.get("kind", ""),
 	}
 
 
@@ -305,6 +353,15 @@ func _handmade_tile(ch: String, t: Vector2i, ground: PackedByteArray, i: int, ob
 		"H":
 			ground[i] = Ground.FLOOR
 			objects.append({"type": "hay", "tile": t})
+		"W":
+			ground[i] = Ground.DIRT
+			objects.append({"type": "tent", "tile": t})
+		"O":
+			ground[i] = Ground.DIRT
+			objects.append({"type": "fire", "tile": t})
+		"N", "R", "X":
+			ground[i] = Ground.DIRT
+			objects.append({"type": "npc", "tile": t, "role": {"N": "camp", "R": "trader", "X": "hostile"}[ch]})
 		"T":
 			ground[i] = Ground.GRASS
 			objects.append({"type": "tree", "tile": t})
@@ -389,6 +446,22 @@ func _furnish_house(house: Rect2i, objects: Array, rng: RandomNumberGenerator) -
 # --- Villes -------------------------------------------------------------------
 
 ## La ville qui couvre ce chunk : {name, center, radius}, ou {} hors ville.
+## Camp de survivants (ou de pillards) sur ce chunk : {kind, name} ou {}.
+## Un camp ami est toujours près du départ ; ailleurs, environ 1 chunk sur 30
+## de campagne, loin du départ.
+func camp_at_chunk(chunk: Vector2i) -> Dictionary:
+	if chunk == FIRST_CAMP:
+		return {"kind": "friendly", "name": CAMP_NAMES[0]}
+	if HANDMADE.has(chunk) or PLACES.has(chunk) or maxi(absi(chunk.x), absi(chunk.y)) < 4:
+		return {}
+	var h := absi(hash(Vector3i(chunk.x, chunk.y, world_seed + 555)))
+	if h % 30 != 0 or not town_at_chunk(chunk).is_empty():
+		return {}
+	if (h / 30) % 3 == 0:
+		return {"kind": "bandit", "name": BANDIT_CAMP_NAMES[(h / 90) % BANDIT_CAMP_NAMES.size()]}
+	return {"kind": "friendly", "name": CAMP_NAMES[1 + (h / 90) % (CAMP_NAMES.size() - 1)]}
+
+
 func town_at_chunk(chunk: Vector2i) -> Dictionary:
 	var cell := Vector2i(floori(float(chunk.x) / TOWN_CELL), floori(float(chunk.y) / TOWN_CELL))
 	# Une ville peut déborder sur les carrés voisins.

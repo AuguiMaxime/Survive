@@ -142,6 +142,21 @@ func _ready() -> void:
 		main._camera.reset_smoothing()
 	await _wait(20)
 	await _shot(out_dir + "/19_largage.png")
+
+	# Camp de survivants et marchand.
+	for z: Node in get_tree().get_nodes_in_group("zombies"):
+		z.queue_free()
+	player.global_position = Iso.tile_center(WorldGen.FIRST_CAMP * Iso.CHUNK_SIZE + Vector2i(7, 10))
+	main.chunks.load_around_now(player.global_position)
+	main._camera.reset_smoothing()
+	GameTime.minutes = 19.5 * 60.0
+	await _wait(40)
+	await _shot(out_dir + "/20_camp.png")
+	for n: Node in get_tree().get_nodes_in_group("survivors"):
+		if n is Survivor and n.faction == "trader":
+			n.interact(player)
+	await _wait(5)
+	await _shot(out_dir + "/21_marchand.png")
 	get_tree().quit()
 
 

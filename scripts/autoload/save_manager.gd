@@ -20,6 +20,8 @@ var save_path := slot_path(1)
 var game: Node = null
 ## Données du joueur chargées, appliquées par la scène de jeu à son démarrage.
 var pending_player: Dictionary = {}
+## Compagnons chargés, recréés par la scène de jeu.
+var pending_companions: Array = []
 
 var _autosave_timer := AUTOSAVE_INTERVAL
 
@@ -66,6 +68,7 @@ func new_game(seed_value: int = -1) -> void:
 	Progression.reset()
 	Weather.reset()
 	pending_player = {}
+	pending_companions = []
 	_autosave_timer = AUTOSAVE_INTERVAL
 
 
@@ -79,6 +82,7 @@ func load_game() -> bool:
 	Progression.from_data(data.get("progression", {}))
 	Weather.from_data(data.get("weather", {}))
 	pending_player = data.get("player", {})
+	pending_companions = data.get("companions", [])
 	_autosave_timer = AUTOSAVE_INTERVAL
 	return true
 
@@ -97,6 +101,7 @@ func save_game() -> bool:
 		"progression": Progression.to_data(),
 		"weather": Weather.to_data(),
 		"player": player.to_data(),
+		"companions": game.call("companions_to_data") if game.has_method("companions_to_data") else [],
 	}
 	DirAccess.make_dir_recursive_absolute(save_path.get_base_dir())
 	# Écriture dans un fichier temporaire puis remplacement : une coupure

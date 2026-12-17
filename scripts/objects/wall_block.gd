@@ -19,6 +19,7 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	Art.draw_block(self, COLOR if wall_material == "stone" else Color(0.6, 0.35, 0.28), 0.95, HEIGHT, wall_material)
+	var color: Color = {"stone": COLOR, "brick": Color(0.6, 0.35, 0.28), "wood": Color(0.55, 0.40, 0.25)}.get(wall_material, COLOR)
+	Art.draw_block(self, color, 0.95, HEIGHT, wall_material)
 
 

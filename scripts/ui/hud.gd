@@ -455,7 +455,7 @@ func _on_build_mode_changed(active: bool) -> void:
 
 var _dialog: PanelContainer
 var _dialog_label: Label
-var _dialog_buttons: HBoxContainer
+var _dialog_buttons: HFlowContainer
 
 
 func _build_dialog(parent: Control) -> void:
@@ -473,9 +473,12 @@ func _build_dialog(parent: Control) -> void:
 	_dialog_label.custom_minimum_size = Vector2(520, 0)
 	_dialog_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_dialog_label)
-	_dialog_buttons = HBoxContainer.new()
-	_dialog_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	_dialog_buttons.add_theme_constant_override("separation", 14)
+	# Plusieurs lignes de boutons si besoin (marchands).
+	_dialog_buttons = HFlowContainer.new()
+	_dialog_buttons.alignment = FlowContainer.ALIGNMENT_CENTER
+	_dialog_buttons.custom_minimum_size = Vector2(520, 0)
+	_dialog_buttons.add_theme_constant_override("h_separation", 12)
+	_dialog_buttons.add_theme_constant_override("v_separation", 10)
 	box.add_child(_dialog_buttons)
 	_dialog.hide()
 

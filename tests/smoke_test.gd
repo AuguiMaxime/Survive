@@ -154,6 +154,7 @@ func _run() -> void:
 
 	await _content_tests(player)
 	await _v06_tests(player)
+	await _v07_tests(player)
 
 	print("Pause")
 	main.hud.toggle_pause_menu()
@@ -586,6 +587,70 @@ func _v06_tests(player: Player) -> void:
 		z.queue_free()
 	if drop != null:
 		drop.inventory.take_all()
+	player.global_position = home
+	main.chunks.load_around_now(home)
+	await frames(5)
+
+
+func _v07_tests(player: Player) -> void:
+	print("Camps de survivants")
+	var gen := WorldGen.new(WorldState.world_seed)
+	check(gen.camp_at_chunk(WorldGen.FIRST_CAMP).get("kind") == "friendly", "un camp ami près du départ")
+	var roles := {}
+	var props := {}
+	for o: Dictionary in gen.generate_chunk(WorldGen.FIRST_CAMP)["objects"]:
+		if o["type"] == "npc":
+			roles[o["role"]] = int(roles.get(o["role"], 0)) + 1
+		props[o["type"]] = int(props.get(o["type"], 0)) + 1
+	check(roles.get("camp", 0) >= 2 and roles.get("trader", 0) == 1, "habitants et marchand au camp")
+	check(props.get("tent", 0) >= 4 and props.get("fire", 0) == 1, "tentes et feu de camp")
+	var bandit_camps := 0
+	for y in range(-25, 26):
+		for x in range(-25, 26):
+			if gen.camp_at_chunk(Vector2i(x, y)).get("kind") == "bandit":
+				bandit_camps += 1
+	check(bandit_camps >= 1, "des camps de pillards dans le monde (%d)" % bandit_camps)
+
+	var home := player.global_position
+	player.global_position = Iso.tile_center(WorldGen.FIRST_CAMP * Iso.CHUNK_SIZE + Vector2i(7, 11))
+	main.chunks.load_around_now(player.global_position)
+	await frames(10)
+	var trader: Survivor = null
+	var resident: Survivor = null
+	for n: Node in get_tree().get_nodes_in_group("survivors"):
+		if n is Survivor and n.npc_id != "":
+			if n.faction == "trader":
+				trader = n
+			elif n.faction == "camp":
+				resident = n
+	check(trader != null and resident != null, "les habitants du camp sont là")
+	var fires := get_tree().get_nodes_in_group("campfire").filter(func(f: Node) -> bool: return f is CampProp)
+	check(not fires.is_empty(), "on peut cuisiner au feu du camp")
+	if trader != null:
+		var trade: Array = trader.trades()[0]
+		check(not trader.do_trade(trade) or player.inventory.count_of(trade[0]) >= 0, "échange refusé sans les objets")
+		player.inventory.add_item(trade[0], int(trade[1]))
+		var before := player.inventory.count_of(trade[2])
+		check(trader.do_trade(trade) and player.inventory.count_of(trade[2]) == before + int(trade[3]), "échange avec le marchand")
+	if resident != null:
+		var rid := resident.npc_id
+		resident.recruit()
+		check(resident.faction == "ally" and not resident.traitor and WorldState.is_removed(rid), "un habitant devient compagnon fidèle")
+		resident.guard_here()
+		check(resident.mode == "guard" and resident.home != Vector2.INF, "ordre : garder cet endroit")
+		resident.follow_me()
+		check(resident.mode == "follow", "ordre : suis-moi")
+		var saved: Array = main.companions_to_data()
+		check(saved.size() >= 1, "compagnons sauvegardés")
+		var copy: Survivor = main.spawn_companion(saved[0])
+		await frames(2)
+		check(copy.faction == "ally" and copy.display_name == saved[0]["name"], "compagnon rechargé")
+		copy.queue_free()
+		resident.queue_free()
+	for n: Node in get_tree().get_nodes_in_group("survivors"):
+		n.queue_free()
+	for z: Node in get_tree().get_nodes_in_group("zombies"):
+		z.queue_free()
 	player.global_position = home
 	main.chunks.load_around_now(home)
 	await frames(5)

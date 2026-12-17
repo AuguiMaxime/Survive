@@ -31,6 +31,8 @@ var _wall_fade_timer := 0.0
 var _last_chunk := Vector2i(1 << 30, 0)
 var _last_town := ""
 var _vehicles := {}
+## Habitants des camps présents (id -> Survivor).
+var _npcs := {}
 
 
 func _ready() -> void:
@@ -70,6 +72,7 @@ func _ready() -> void:
 
 	chunks.setup(gen, player)
 	WorldState.vehicle_added.connect(spawn_vehicle)
+	Events.npc_requested.connect(_on_npc_requested)
 	chunks.load_around_now(player.global_position)
 	for id: String in WorldState.vehicles:
 		spawn_vehicle(id)
@@ -107,6 +110,13 @@ func _ready() -> void:
 	add_child(events_director)
 	if not Net.is_client():
 		events_director.setup(self)
+		for data: Dictionary in SaveManager.pending_companions:
+			spawn_companion(data)
+	SaveManager.pending_companions = []
+	# Les habitants des chunks déjà chargés (signal émis avant d'être prêt).
+	for c: Node in chunks.get_children():
+		if c is Chunk:
+			c.request_npcs()
 
 	controller = PlayerController.new()
 	controller.name = "PlayerController"
@@ -159,10 +169,13 @@ func _process(delta: float) -> void:
 	if chunk != _last_chunk:
 		_last_chunk = chunk
 		var place: Dictionary = WorldGen.PLACES.get(chunk, {})
+		var camp: Dictionary = gen.camp_at_chunk(chunk)
 		var town: Dictionary = gen.town_at_chunk(chunk)
 		var town_name: String = town.get("name", "")
 		if not place.is_empty():
 			Events.toast.emit("Lieu : %s" % place["name"])
+		elif not camp.is_empty():
+			Events.toast.emit(("Camp de survivants : %s" if camp["kind"] == "friendly" else "Danger, camp de pillards : %s") % camp["name"])
 		elif town_name != _last_town and town_name != "":
 			Events.toast.emit("Ville : %s" % town_name)
 		_last_town = town_name
@@ -246,6 +259,42 @@ func respawn_player() -> void:
 	director.clear_near(pos, 500.0)
 	player.respawn_at(pos)
 	_camera.reset_smoothing()
+
+
+func _on_npc_requested(id: String, role: String, pos: Vector2) -> void:
+	if Net.is_client() or events_director == null:
+		return  # en coop, c'est l'hôte qui fait vivre les camps
+	var existing: Variant = _npcs.get(id)
+	if is_instance_valid(existing) and not (existing as Node).is_queued_for_deletion():
+		return
+	if WorldState.is_removed(id):
+		return
+	var s := Survivor.new()
+	s.setup(role, player)
+	s.npc_id = id
+	s.home = pos
+	s.position = pos
+	if role == "hostile":
+		s.display_name = "Pillard"
+	entities.add_child(s)
+	_npcs[id] = s
+
+
+## Compagnon fidèle (ou pas...) rechargé depuis la sauvegarde.
+func spawn_companion(data: Dictionary) -> Survivor:
+	var s := Survivor.new()
+	s.setup("ally", player)
+	s.from_data(data)
+	entities.add_child(s)
+	return s
+
+
+func companions_to_data() -> Array:
+	var result: Array = []
+	for s: Node in get_tree().get_nodes_in_group("survivors"):
+		if s is Survivor and s.faction == "ally" and not s.is_dead and not s.puppet:
+			result.append(s.to_data())
+	return result
 
 
 func spawn_vehicle(id: String) -> void:
